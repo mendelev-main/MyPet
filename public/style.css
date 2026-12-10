@@ -293,3 +293,37 @@ input, textarea, select {
 }
 #share-list li span { min-width: 0; }
 #share-list button { flex-shrink: 0; }
+
+.loading-screen {
+  position: fixed; inset: 0; z-index: 3; display: grid; place-items: center;
+  width: auto; height: auto; max-width: none; max-height: none; margin: 0;
+  padding: 8px; border: 0; background: #f2f8fe; color: var(--ink);
+  overscroll-behavior: contain;
+}
+.loading-art { width: min(320px, 100%, 77dvh); text-align: center; }
+.loading-art svg { display: block; width: 100%; height: auto; }
+.loading-art p { margin: 4px 0 0; font-size: 19px; font-weight: 650; letter-spacing: -.025em; }
+.loading-art .flight-1 { --period: 5.7s; --delay: -1s; color: #659fd5; }
+.loading-art .flight-2 { --period: 6.8s; --delay: -2.1s; color: #4b88c3; }
+.loading-art .flight-3 { --period: 6.1s; --delay: -3.6s; color: #7aaddc; }
+.butterfly {
+  offset-path: path("M0 0 C15 -17 29 -15 32 -2 C36 12 16 21 3 12 C-9 5 -10 -3 0 0 Z");
+  offset-anchor: 0 0;
+  offset-rotate: 0deg;
+  animation: flight var(--period) linear infinite;
+  animation-delay: var(--delay);
+}
+.wings { transform-box: view-box; transform-origin: 0 0; animation: flutter .72s ease-in-out infinite; animation-delay: var(--delay); }
+.dog-head { transform-origin: 161px 175px; animation: follow 8s ease-in-out infinite; }
+@keyframes flight { to { offset-distance: 100%; } }
+@keyframes flutter {
+  0%, 100% { transform: scaleX(1) rotate(-8deg); }
+  38% { transform: scaleX(.58) rotate(6deg); }
+  66% { transform: scaleX(.9) rotate(12deg); }
+}
+@keyframes follow {
+  0%, 12%, 100% { transform: none; }
+  36%, 47% { transform: translate(-1px, -.5px) rotate(-2.2deg); }
+  72%, 82% { transform: translate(1px, -.8px) rotate(2deg); }
+}
+@media (prefers-reduced-motion: reduce) { .butterfly, .wings, .dog-head { animation: none; } }

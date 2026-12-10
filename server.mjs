@@ -25,6 +25,7 @@ const assets = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
+  ['/loading-dog.webp', ['loading-dog.webp', 'image/webp']],
 ].map(([path, [file, type]]) => [path, { type, body: readFileSync(new URL('./public/' + file, import.meta.url)) }]));
 
 const nonce = () => randomBytes(32).toString('base64url');

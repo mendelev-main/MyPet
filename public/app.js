@@ -12,20 +12,63 @@ let deleting;
 let photo = '';
 let photoRevision = 0;
 
+const loading = $('loading-screen');
+let pendingLoads = 0;
+let loadingTimer;
+let navigating = false;
+
+function revealLoading() {
+  show('loading-screen');
+  if (loading.showPopover && !loading.matches(':popover-open')) loading.showPopover();
+}
+
+function clearLoading() {
+  clearTimeout(loadingTimer);
+  if (loading.hidePopover && loading.matches(':popover-open')) loading.hidePopover();
+  show('loading-screen', false);
+}
+
+function beginLoading() {
+  if (pendingLoads++ === 0 && loading.hidden) loadingTimer = setTimeout(revealLoading, 160);
+  return () => {
+    pendingLoads -= 1;
+    if (!pendingLoads && !navigating) clearLoading();
+  };
+}
+
+for (const form of document.querySelectorAll('form[action^="/auth/"]')) {
+  form.addEventListener('submit', (event) => {
+    if (navigating) {
+      event.preventDefault();
+      return;
+    }
+    navigating = true;
+    revealLoading();
+  });
+}
+
+window.addEventListener('pageshow', (event) => {
+  if (!event.persisted) return;
+  navigating = false;
+  if (!pendingLoads) clearLoading();
+});
+
 async function request(path, method = 'GET', data) {
   const options = { method };
   if (data !== undefined) {
     options.headers = { 'Content-Type': 'application/json' };
     options.body = JSON.stringify(data);
   }
-  let response;
+  const finish = beginLoading();
   try {
-    response = await fetch(path, options);
-  } catch {
-    throw new Error('Нет связи с сервером. Попробуйте ещё раз.');
+    const response = await fetch(path, options).catch(() => {
+      throw new Error('Нет связи с сервером. Попробуйте ещё раз.');
+    });
+    if (!response.ok) throw new Error(await response.json().catch(() => 'Ошибка сервера.'));
+    return response.status === 204 ? undefined : await response.json();
+  } finally {
+    finish();
   }
-  if (!response.ok) throw new Error(await response.json().catch(() => 'Ошибка сервера.'));
-  return response.status === 204 ? undefined : response.json();
 }
 
 function element(tag, value, className) {
@@ -193,7 +236,7 @@ async function openSharing(pet) {
   $('share-form').reset();
   $('share-list').replaceChildren();
   show('share-list-title', false);
-  setShareStatus('Загружаем список…');
+  setShareStatus('');
   setSharingBusy(true);
   shareDialog.showModal();
   try {
@@ -285,6 +328,7 @@ async function prepareCrop(file) {
   $('crop-apply').disabled = true;
   $('form-error').textContent = '';
   show('crop-error', false);
+  const finish = beginLoading();
   try {
     let source;
     if (file) {
@@ -310,6 +354,7 @@ async function prepareCrop(file) {
       $('form-error').textContent = message;
     }
   } finally {
+    finish();
     if (revision === photoRevision) {
       $('save').disabled = false;
       $('crop-apply').disabled = !cropImage;
@@ -458,6 +503,9 @@ for (const [id, delta] of [['calendar-prev', -1], ['calendar-next', 1]]) {
 renderCalendar();
 
 async function initialize() {
+  const finish = beginLoading();
+  if (loading.showPopover) loading.setAttribute('popover', 'manual');
+  revealLoading();
   try {
     const session = await request('/api/session');
     const failed = new URLSearchParams(location.search).has('login');
@@ -473,6 +521,7 @@ async function initialize() {
       $('status').textContent = failed ? failureMessage : '';
       show('status', failed);
     } else {
+      show('login-header');
       $('google').disabled = !session.google;
       const message = failed ? failureMessage : session.google ? '' : 'Вход через Google пока не настроен.';
       $('login-status').textContent = message;
@@ -485,6 +534,10 @@ async function initialize() {
     if (location.search) history.replaceState(null, '', '/');
   } catch (error) {
     $('status').textContent = error.message;
+    show('status');
+    show('login-header', !document.body.classList.contains('signed-in'));
+  } finally {
+    finish();
   }
 }
 initialize();

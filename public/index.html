@@ -24,13 +24,56 @@
     <symbol id="share-icon" viewBox="0 0 24 24"><path d="M12 15V3m-4 4 4-4 4 4M6 11H5v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8h-1"/></symbol>
     <symbol id="trash-icon" viewBox="0 0 24 24"><path d="M5 7h14m-9-3h4m-7 3 1 13h8l1-13m-7 4v5m4-5v5"/></symbol>
   </svg>
-  <header id="login-header">
+  <div id="loading-screen" class="loading-screen" role="status">
+    <div class="loading-art">
+  <svg viewBox="0 0 320 298" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <radialGradient id="halo">
+        <stop stop-color="#d5eaff"/>
+        <stop offset="1" stop-color="#e7f4ff" stop-opacity="0"/>
+      </radialGradient>
+      <filter id="soft-edge" x="-15%" y="-15%" width="130%" height="130%">
+        <feGaussianBlur stdDeviation="10"/>
+      </filter>
+      <mask id="dog-portrait" maskUnits="userSpaceOnUse" x="48" y="58" width="224" height="224">
+        <rect x="61" y="65" width="198" height="209" rx="34" fill="white" filter="url(#soft-edge)"/>
+      </mask>
+      <mask id="soft-head" maskUnits="userSpaceOnUse" x="48" y="58" width="224" height="224">
+        <ellipse cx="160" cy="121" rx="90" ry="64" fill="white" filter="url(#soft-edge)"/>
+      </mask>
+      <image id="portrait" href="/loading-dog.webp" x="48" y="58" width="224" height="224"/>
+      <g id="wing-pair" fill="currentColor">
+        <path d="M0 1C-5-10-15-13-16-6c-1 5 4 9 10 10-6 0-7 6-3 8C-5 14-1 8 0 3Zm0 0C5-10 15-13 16-6c1 5-4 9-10 10 6 0 7 6 3 8C5 14 1 8 0 3Z"/>
+      </g>
+      <path id="butterfly-body" d="M0-2v9m0-9-3-4m3 4 3-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+    </defs>
+
+    <ellipse cx="160" cy="134" rx="136" ry="116" fill="url(#halo)"/>
+    <g mask="url(#dog-portrait)">
+      <use href="#portrait"/>
+      <g mask="url(#soft-head)"><use class="dog-head" href="#portrait"/></g>
+    </g>
+
+    <g class="flight-1" transform="translate(55 66)"><g class="butterfly">
+      <g class="wings"><use href="#wing-pair"/></g><use href="#butterfly-body"/>
+    </g></g>
+    <g class="flight-2" transform="translate(141 35)"><g class="butterfly">
+      <g class="wings"><use href="#wing-pair"/></g><use href="#butterfly-body"/>
+    </g></g>
+    <g class="flight-3" transform="translate(230 57)"><g class="butterfly">
+      <g class="wings"><use href="#wing-pair"/></g><use href="#butterfly-body"/>
+    </g></g>
+  </svg>
+      <p>Считаем бабочек…</p>
+    </div>
+  </div>
+  <header id="login-header" hidden>
     <div class="shell masthead">
       <a class="brand" href="/"><span class="brand-icon"><svg class="paw" viewBox="0 0 66 66" aria-hidden="true"><use href="#paw-shape"></use></svg></span>My Pet</a>
     </div>
   </header>
   <main class="shell">
-    <p id="status" role="status">Загружаем личный кабинет…</p>
+    <p id="status" role="alert" hidden></p>
     <section id="welcome" class="login-panel" aria-labelledby="login-title" hidden>
       <div class="login-cover">
         <div class="login-mark" aria-hidden="true">
