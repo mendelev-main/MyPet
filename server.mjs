@@ -1,26 +1,24 @@
 import { createServer } from 'node:http';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
+import { readFileSync } from 'node:fs';
+import { openDatabase } from './database.mjs';
 
+const production = process.env.NODE_ENV === 'production';
 const origin = new URL(process.env.APP_ORIGIN || 'http://localhost:3000').origin;
+if (production && !origin.startsWith('https://')) throw new Error('An HTTPS APP_ORIGIN is required in production');
 const port = Number(process.env.PORT || 3000);
-const demo = process.env.DEMO_ENABLED === 'true';
+const demo = !production && process.env.DEMO_ENABLED === 'true';
 const clientId = process.env.GOOGLE_CLIENT_ID;
 const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
 const google = Boolean(clientId && clientSecret);
 const redirectUri = origin + '/auth/google/callback';
 const secure = origin.startsWith('https:') ? '; Secure' : '';
-const dataDir = process.env.DATA_DIR || 'data';
-mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-const db = new DatabaseSync(dataDir + '/mypet.sqlite');
-db.exec(`
-  PRAGMA journal_mode = WAL;
-  CREATE TABLE IF NOT EXISTS pets (id TEXT PRIMARY KEY, owner TEXT NOT NULL, data TEXT NOT NULL);
-  CREATE INDEX IF NOT EXISTS pets_owner ON pets(owner);
-  CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, owner TEXT NOT NULL, name TEXT NOT NULL, expires INTEGER NOT NULL);
-  CREATE TABLE IF NOT EXISTS oauth (state TEXT PRIMARY KEY, verifier TEXT NOT NULL, expires INTEGER NOT NULL);
-`);
+const { query, schema, petOrder } = openDatabase({
+  connection: process.env.DATABASE_URL,
+  dataDir: process.env.DATA_DIR || 'data',
+  production,
+});
+const tables = { pets: schema + 'pets', sessions: schema + 'sessions', oauth: schema + 'oauth' };
 
 const assets = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
@@ -34,15 +32,21 @@ const cookie = (key, value, age) => `${key}=${value}; Path=/; HttpOnly; SameSite
 const json = (res, status, value) => res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' }).end(JSON.stringify(value));
 const redirect = (res, location) => res.writeHead(303, { Location: location }).end();
 const fail = (status, message) => Object.assign(new Error(message), { status });
-const insertSession = db.prepare('INSERT INTO sessions VALUES (?, ?, ?, ?)');
-const deleteSession = db.prepare('DELETE FROM sessions WHERE token = ?');
+async function sessionFor(token) {
+  if (!token) return undefined;
+  const [session] = await query(
+    `SELECT owner, name FROM ${tables.sessions} WHERE token = $1 AND expires > $2`, hash(token), Date.now(),
+  );
+  return session;
+}
 
-function startSession(res, cookies, owner, name) {
+async function startSession(res, cookies, owner, name) {
   const token = nonce();
   const age = 30 * 24 * 60 * 60;
-  db.prepare('DELETE FROM sessions WHERE expires <= ?').run(Date.now());
-  deleteSession.run(hash(cookies.session || ''));
-  insertSession.run(hash(token), owner, name, Date.now() + age * 1000);
+  const now = Date.now();
+  await query(`INSERT INTO ${tables.sessions} (token, owner, name, expires) VALUES ($1, $2, $3, $4)`,
+    hash(token), owner, name, now + age * 1000);
+  await query(`DELETE FROM ${tables.sessions} WHERE expires <= $1 OR token = $2`, now, hash(cookies.session || ''));
   res.setHeader('Set-Cookie', [cookie('session', token, age), cookie('oauth_state', '', 0)]);
   redirect(res, '/');
 }
@@ -92,13 +96,14 @@ function petData(input) {
   return pet;
 }
 
-async function googleLogin(req, res, url, cookies) {
+async function googleLogin(res, url, cookies) {
   if (!google) throw fail(404, 'Вход через Google пока не настроен.');
   if (url.pathname === '/auth/google') {
     const state = nonce();
     const verifier = nonce();
-    db.prepare('DELETE FROM oauth WHERE expires <= ?').run(Date.now());
-    db.prepare('INSERT INTO oauth VALUES (?, ?, ?)').run(hash(state), verifier, Date.now() + 600_000);
+    const now = Date.now();
+    await query(`DELETE FROM ${tables.oauth} WHERE expires <= $1`, now);
+    await query(`INSERT INTO ${tables.oauth} (state, verifier, expires) VALUES ($1, $2, $3)`, hash(state), verifier, now + 600_000);
     res.setHeader('Set-Cookie', cookie('oauth_state', state, 600));
     const query = new URLSearchParams({
       client_id: clientId, redirect_uri: redirectUri, response_type: 'code', scope: 'openid profile',
@@ -111,7 +116,7 @@ async function googleLogin(req, res, url, cookies) {
   const state = url.searchParams.get('state');
   const code = url.searchParams.get('code');
   if (!state || state !== cookies.oauth_state) return redirect(res, '/?login=failed');
-  const flow = db.prepare('DELETE FROM oauth WHERE state = ? RETURNING verifier, expires').get(hash(state));
+  const [flow] = await query(`DELETE FROM ${tables.oauth} WHERE state = $1 RETURNING verifier, expires`, hash(state));
   if (!code || !flow || flow.expires <= Date.now()) return redirect(res, '/?login=failed');
   try {
     const token = await fetch('https://oauth2.googleapis.com/token', {
@@ -144,34 +149,45 @@ async function route(req, res) {
   const cookies = Object.fromEntries((req.headers.cookie || '').split(';').map(part => part.trim().split('=', 2)));
   if (req.method !== 'GET' && req.headers.origin !== origin) throw fail(403, 'Запрос отклонён.');
   if (req.method === 'GET') {
+    if (path === '/healthz') {
+      try {
+        await query(`SELECT
+          EXISTS (SELECT 1 FROM ${tables.pets}),
+          EXISTS (SELECT 1 FROM ${tables.sessions}),
+          EXISTS (SELECT 1 FROM ${tables.oauth})`);
+        return json(res, 200, { ok: true });
+      } catch {
+        return json(res, 503, { ok: false });
+      }
+    }
     const asset = assets.get(path);
     if (asset) return res.writeHead(200, { 'Content-Type': asset.type }).end(asset.body);
-    if (path === '/auth/google' || path === '/auth/google/callback') return googleLogin(req, res, url, cookies);
+    if (path === '/auth/google' || path === '/auth/google/callback') return googleLogin(res, url, cookies);
   }
   if (req.method === 'POST' && path === '/auth/demo' && demo) {
-    const previous = db.prepare('SELECT owner FROM sessions WHERE token = ? AND expires > ?').get(hash(cookies.session || ''), Date.now());
+    const previous = await sessionFor(cookies.session);
     if (previous?.owner.startsWith('demo:')) return redirect(res, '/');
     return startSession(res, cookies, 'demo:' + randomUUID(), 'Демо');
   }
   if (req.method === 'POST' && path === '/auth/logout') {
-    deleteSession.run(hash(cookies.session || ''));
+    if (cookies.session) await query(`DELETE FROM ${tables.sessions} WHERE token = $1`, hash(cookies.session));
     res.setHeader('Set-Cookie', cookie('session', '', 0));
     return redirect(res, '/');
   }
 
-  const session = db.prepare('SELECT owner, name FROM sessions WHERE token = ? AND expires > ?').get(hash(cookies.session || ''), Date.now());
+  const session = await sessionFor(cookies.session);
   if (req.method === 'GET' && path === '/api/session') {
     return json(res, 200, { name: session?.name ?? null, demo, google });
   }
   if (path === '/api/pets' && ['GET', 'POST'].includes(req.method)) {
     if (!session) throw fail(401, 'Войдите в личный кабинет.');
     if (req.method === 'GET') {
-      const pets = db.prepare('SELECT id, data FROM pets WHERE owner = ? ORDER BY rowid DESC').all(session.owner);
-      return json(res, 200, pets.map(({ id, data }) => ({ id, ...JSON.parse(data) })));
+      const pets = await query(`SELECT id, data FROM ${tables.pets} WHERE owner = $1 ORDER BY ${petOrder} DESC`, session.owner);
+      return json(res, 200, pets.map(({ id, data }) => ({ id, ...(typeof data === 'string' ? JSON.parse(data) : data) })));
     }
     const pet = petData(await body(req));
     const id = randomUUID();
-    db.prepare('INSERT INTO pets VALUES (?, ?, ?)').run(id, session.owner, JSON.stringify(pet));
+    await query(`INSERT INTO ${tables.pets} (id, owner, data) VALUES ($1, $2, $3)`, id, session.owner, JSON.stringify(pet));
     return json(res, 201, { id, ...pet });
   }
 
@@ -180,13 +196,13 @@ async function route(req, res) {
     if (!session) throw fail(401, 'Войдите в личный кабинет.');
     const [, id] = match;
     if (req.method === 'DELETE') {
-      const result = db.prepare('DELETE FROM pets WHERE id = ? AND owner = ?').run(id, session.owner);
-      if (!result.changes) throw fail(404, 'Карточка не найдена.');
+      const [removed] = await query(`DELETE FROM ${tables.pets} WHERE id = $1 AND owner = $2 RETURNING id`, id, session.owner);
+      if (!removed) throw fail(404, 'Карточка не найдена.');
       return res.writeHead(204).end();
     }
     const pet = petData(await body(req));
-    const result = db.prepare('UPDATE pets SET data = ? WHERE id = ? AND owner = ?').run(JSON.stringify(pet), id, session.owner);
-    if (!result.changes) throw fail(404, 'Карточка не найдена.');
+    const [updated] = await query(`UPDATE ${tables.pets} SET data = $1 WHERE id = $2 AND owner = $3 RETURNING id`, JSON.stringify(pet), id, session.owner);
+    if (!updated) throw fail(404, 'Карточка не найдена.');
     return json(res, 200, { id, ...pet });
   }
   throw fail(404, 'Страница не найдена.');
@@ -203,4 +219,4 @@ createServer(async (req, res) => {
     if (!error.status) console.error(error);
     json(res, error.status || 500, error.status ? error.message : 'Ошибка сервера.');
   }
-}).listen(port, process.env.HOST || '127.0.0.1', () => console.log('My Pet: ' + origin));
+}).listen(port, process.env.HOST || (production ? '0.0.0.0' : '127.0.0.1'), () => console.log('My Pet: ' + origin));

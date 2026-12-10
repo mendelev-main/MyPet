@@ -8,7 +8,11 @@
   },
   "scripts": {
     "start": "node --env-file-if-exists=.env server.mjs",
-    "check": "node --check server.mjs && node --check public/app.js && node scripts/harness.mjs",
-    "setup:harness": "git config core.hooksPath .githooks"
+    "check": "node --check server.mjs && node --check database.mjs && node --check public/app.js && node scripts/harness.mjs",
+    "setup:harness": "git config core.hooksPath .githooks",
+    "test:storage": "node scripts/check-storage.mjs"
+  },
+  "dependencies": {
+    "pg": "8.23.1"
   }
 }

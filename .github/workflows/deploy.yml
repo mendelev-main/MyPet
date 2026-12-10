@@ -1,0 +1,55 @@
+name: Deploy My Pet to VPS
+
+on:
+  workflow_run:
+    workflows: [Harness]
+    branches: [main]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mypet-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: vars.MYPET_DEPLOY_ENABLED == 'true' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - name: Deploy reviewed commit over SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.VDS_SSH_KEY }}
+          VDS_KNOWN_HOSTS: ${{ secrets.VDS_KNOWN_HOSTS }}
+          VDS_HOST: ${{ secrets.VDS_HOST }}
+          VDS_PORT: ${{ secrets.VDS_PORT }}
+          VDS_USER: ${{ secrets.VDS_USER }}
+          RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_SHA" =~ ^[a-f0-9]{40}$ ]]
+          umask 077
+          ssh_dir=$(mktemp -d)
+          trap 'rm -rf "$ssh_dir"' EXIT
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$ssh_dir/key"
+          printf '%s\n' "$VDS_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          remote=(ssh -i "$ssh_dir/key" -p "$VDS_PORT" -o BatchMode=yes -o IdentitiesOnly=yes
+            -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$ssh_dir/known_hosts" "$VDS_USER@$VDS_HOST")
+          expected=$(sha256sum scripts/deploy-vps.sh | cut -d ' ' -f1)
+          actual=$("${remote[@]}" 'test "$(stat -c %u:%a /opt/mypet/scripts/deploy-vps.sh)" = 0:755 && sha256sum /opt/mypet/scripts/deploy-vps.sh' | cut -d ' ' -f1)
+          test "$actual" = "$expected"
+          "${remote[@]}" "sudo -n /opt/mypet/scripts/deploy-vps.sh '$RELEASE_SHA'"
+      - name: Check public HTTPS
+        env:
+          APP_URL: ${{ vars.MYPET_APP_URL }}
+        run: |
+          set -euo pipefail
+          [[ "$APP_URL" == https://* ]]
+          curl --fail --silent --show-error --retry 5 --retry-connrefused --max-time 10 "${APP_URL%/}/healthz"
