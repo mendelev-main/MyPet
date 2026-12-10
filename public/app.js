@@ -222,21 +222,26 @@ $('delete-form').onsubmit = async (event) => {
 async function initialize() {
   try {
     const session = await request('/api/session');
+    const failed = new URLSearchParams(location.search).has('login');
+    const failureMessage = 'Не удалось войти через Google. Попробуйте ещё раз.';
     if (session.name) {
       $('username').textContent = session.name;
       show('logout');
       pets = await request('/api/pets');
       render();
       show('cabinet');
+      $('status').textContent = failed ? failureMessage : '';
+      show('status', failed);
     } else {
-      show('welcome');
-      show('google', session.google);
+      $('google').disabled = !session.google;
+      const message = failed ? failureMessage : session.google ? '' : 'Вход через Google пока не настроен.';
+      $('login-status').textContent = message;
+      $('login-status').classList.toggle('error', failed);
+      show('login-status', Boolean(message));
       show('demo', session.demo);
+      show('status', false);
+      show('welcome');
     }
-    $('status').textContent = new URLSearchParams(location.search).has('login')
-      ? 'Не удалось войти через Google. Попробуйте ещё раз.'
-      : (!session.name && !session.google && !session.demo ? 'Вход пока не настроен.' : '');
-    show('status', Boolean($('status').textContent));
     if (location.search) history.replaceState(null, '', '/');
   } catch (error) {
     $('status').textContent = error.message;

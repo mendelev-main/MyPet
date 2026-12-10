@@ -28,15 +28,23 @@
   </header>
   <main class="shell">
     <p id="status" role="status">Загружаем личный кабинет…</p>
-    <section id="welcome" class="album-cover" hidden>
-      <div class="cover-art" aria-hidden="true"><svg class="paw" viewBox="0 0 66 66" aria-hidden="true"><use href="#paw-shape"></use></svg></div>
-      <div class="cover-copy">
-      <h1>Альбом ваших<br>питомцев</h1>
-      <p class="intro">Соберите фотографии и важные сведения о каждом питомце в одном месте.</p>
-      <div class="actions">
-        <a id="google" class="primary" href="/auth/google" hidden>Войти через Google</a>
-        <form id="demo" method="post" action="/auth/demo" hidden><button class="secondary">Открыть демо</button></form>
+    <section id="welcome" class="login-panel" aria-labelledby="login-title" hidden>
+      <div class="login-cover">
+        <div class="login-mark" aria-hidden="true">
+          <svg class="paw" viewBox="0 0 66 66"><use href="#paw-shape"></use></svg>
+        </div>
+        <h1 id="login-title">Альбом ваших<br>питомцев</h1>
+        <p>Фото и важные сведения о каждом питомце в одном месте.</p>
       </div>
+      <div class="login-actions">
+        <p id="login-status" class="login-status" role="status" hidden></p>
+        <form action="/auth/google" method="get">
+          <button id="google" class="google-signin" disabled>
+            <img width="20" height="20" alt="" src="data:image/png;base64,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">
+            Войти через Google
+          </button>
+        </form>
+        <form id="demo" method="post" action="/auth/demo" hidden><button class="demo-signin">Открыть демо</button></form>
       </div>
     </section>
     <section id="cabinet" hidden>
