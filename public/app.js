@@ -1,0 +1,210 @@
+const $ = (id) => document.getElementById(id);
+const show = (id, visible = true) => { $(id).hidden = !visible; };
+const editor = $('editor');
+const confirmation = $('confirm-delete');
+const form = $('pet-form');
+let pets = [];
+let editing;
+let deleting;
+let photo = '';
+let photoRevision = 0;
+
+async function request(path, method = 'GET', data) {
+  const options = { method };
+  if (data !== undefined) {
+    options.headers = { 'Content-Type': 'application/json' };
+    options.body = JSON.stringify(data);
+  }
+  let response;
+  try {
+    response = await fetch(path, options);
+  } catch {
+    throw new Error('Нет связи с сервером. Попробуйте ещё раз.');
+  }
+  if (!response.ok) throw new Error(await response.json().catch(() => 'Ошибка сервера.'));
+  return response.status === 204 ? undefined : response.json();
+}
+
+function element(tag, value, className) {
+  const node = document.createElement(tag);
+  if (value) node.textContent = value;
+  if (className) node.className = className;
+  return node;
+}
+
+function render() {
+  $('count').textContent = 'Карточек: ' + pets.length;
+  show('empty', !pets.length);
+  $('pets').replaceChildren(...pets.map(pet => {
+    const card = element('li', '', 'card');
+    const picture = element('div', '', 'card-photo');
+    if (pet.photo) {
+      const img = element('img');
+      img.alt = 'Фото питомца ' + pet.name;
+      img.src = pet.photo;
+      img.loading = 'lazy';
+      picture.append(img);
+    } else {
+      const placeholder = element('span', '🐾');
+      placeholder.setAttribute('aria-hidden', 'true');
+      picture.append(placeholder);
+    }
+    const content = element('div', '', 'card-body');
+    content.append(element('h3', pet.name), element('p', [pet.species, pet.breed, pet.sex].filter(Boolean).join(' · ')));
+    if (pet.birthday) {
+      const date = new Intl.DateTimeFormat('ru', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(pet.birthday));
+      content.append(element('p', 'Дата рождения: ' + date));
+    }
+    if (pet.weight !== null) content.append(element('p', new Intl.NumberFormat('ru', { maximumFractionDigits: 3 }).format(pet.weight) + ' кг'));
+    if (pet.notes) content.append(element('p', pet.notes));
+    const actions = element('div', '', 'actions');
+    const edit = element('button', 'Редактировать');
+    const remove = element('button', 'Удалить');
+    edit.addEventListener('click', () => openEditor(pet));
+    remove.addEventListener('click', () => {
+      deleting = pet.id;
+      $('delete-name').textContent = 'Будет удалена карточка питомца «' + pet.name + '».';
+      $('delete-error').textContent = '';
+      confirmation.showModal();
+    });
+    actions.append(edit, remove);
+    content.append(actions);
+    card.append(picture, content);
+    return card;
+  }));
+}
+
+function setPhoto(value) {
+  photo = value;
+  $('preview').src = value || 'data:,';
+  show('preview', Boolean(value));
+  show('remove-photo', Boolean(value));
+}
+
+function openEditor(pet) {
+  editing = pet?.id;
+  form.reset();
+  photoRevision += 1;
+  $('save').disabled = false;
+  $('form-error').textContent = '';
+  $('editor-title').textContent = pet ? 'Редактировать карточку' : 'Новый питомец';
+  for (const field of ['name', 'species', 'breed', 'sex', 'birthday', 'weight', 'notes']) {
+    form.elements.namedItem(field).value = pet?.[field] ?? '';
+  }
+  setPhoto(pet?.photo || '');
+  editor.showModal();
+}
+
+$('add').onclick = () => openEditor();
+$('first').onclick = () => openEditor();
+$('cancel').onclick = editor.querySelector('.close').onclick = () => editor.close();
+$('keep').onclick = () => confirmation.close();
+$('remove-photo').onclick = () => {
+  photoRevision += 1;
+  $('save').disabled = false;
+  $('photo').value = '';
+  setPhoto('');
+};
+
+$('photo').onchange = async () => {
+  const file = $('photo').files[0];
+  const revision = ++photoRevision;
+  $('save').disabled = Boolean(file);
+  $('form-error').textContent = '';
+  if (!file) return;
+  let bitmap;
+  try {
+    if (file.size > 20 * 1024 * 1024) throw new Error('Выберите фото размером до 20 МБ.');
+    bitmap = await createImageBitmap(file).catch(() => { throw new Error('Выберите фото в формате JPEG, PNG или WebP.'); });
+    if (revision !== photoRevision || !editor.open) return;
+    const scale = Math.min(1, 1200 / Math.max(bitmap.width, bitmap.height));
+    const canvas = element('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    setPhoto(canvas.toDataURL('image/jpeg', 0.82));
+  } catch (error) {
+    if (revision === photoRevision && editor.open) {
+      $('form-error').textContent = error.message;
+      $('photo').value = '';
+    }
+  } finally {
+    bitmap?.close();
+    if (revision === photoRevision) $('save').disabled = false;
+  }
+};
+
+form.onsubmit = async (event) => {
+  event.preventDefault();
+  if ($('save').disabled) return;
+  const data = Object.fromEntries(new FormData(form));
+  data.weight = data.weight ? Number(data.weight) : null;
+  data.photo = photo;
+  $('save').disabled = true;
+  $('cancel').disabled = editor.querySelector('.close').disabled = $('remove-photo').disabled = $('photo').disabled = true;
+  $('form-error').textContent = '';
+  const preventClose = (cancel) => cancel.preventDefault();
+  editor.addEventListener('cancel', preventClose);
+  try {
+    const saved = await request(editing ? '/api/pets/' + editing : '/api/pets', editing ? 'PUT' : 'POST', data);
+    pets = editing ? pets.map(pet => pet.id === saved.id ? saved : pet) : [saved, ...pets];
+    render();
+    editor.close();
+    $('add').focus();
+  } catch (error) {
+    $('form-error').textContent = error.message;
+  } finally {
+    editor.removeEventListener('cancel', preventClose);
+    $('save').disabled = $('cancel').disabled = editor.querySelector('.close').disabled = $('remove-photo').disabled = $('photo').disabled = false;
+  }
+};
+
+$('delete-form').onsubmit = async (event) => {
+  event.preventDefault();
+  if ($('delete').disabled) return;
+  const id = deleting;
+  $('delete').disabled = $('keep').disabled = true;
+  $('delete-error').textContent = '';
+  const preventClose = (cancel) => cancel.preventDefault();
+  confirmation.addEventListener('cancel', preventClose);
+  try {
+    await request('/api/pets/' + id, 'DELETE');
+    pets = pets.filter(pet => pet.id !== id);
+    render();
+    confirmation.close();
+    $('add').focus();
+  } catch (error) {
+    $('delete-error').textContent = error.message;
+  } finally {
+    confirmation.removeEventListener('cancel', preventClose);
+    $('delete').disabled = $('keep').disabled = false;
+  }
+};
+
+async function initialize() {
+  try {
+    const session = await request('/api/session');
+    if (session.name) {
+      $('username').textContent = session.name;
+      show('logout');
+      pets = await request('/api/pets');
+      render();
+      show('cabinet');
+    } else {
+      show('welcome');
+      show('google', session.google);
+      show('demo', session.demo);
+    }
+    $('status').textContent = new URLSearchParams(location.search).has('login')
+      ? 'Не удалось войти через Google. Попробуйте ещё раз.'
+      : (!session.name && !session.google && !session.demo ? 'Вход пока не настроен.' : '');
+    show('status', Boolean($('status').textContent));
+    if (location.search) history.replaceState(null, '', '/');
+  } catch (error) {
+    $('status').textContent = error.message;
+  }
+}
+initialize();

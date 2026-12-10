@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#193e34">
+  <title>My Pet — мои питомцы</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="shell masthead">
+      <a class="brand" href="/">My Pet<span>.</span></a>
+      <form method="post" action="/auth/logout" id="logout" hidden>
+        <span id="username"></span><button>Выйти</button>
+      </form>
+    </div>
+  </header>
+  <main class="shell">
+    <p id="status" role="status">Загружаем личный кабинет…</p>
+    <section id="welcome" hidden>
+      <h1>Альбом ваших<br>питомцев</h1>
+      <p class="intro">Соберите фотографии и важные сведения о каждом питомце в одном месте.</p>
+      <div class="actions">
+        <a id="google" class="primary" href="/auth/google" hidden>Войти через Google</a>
+        <form id="demo" method="post" action="/auth/demo" hidden><button class="secondary">Открыть демо</button></form>
+      </div>
+    </section>
+    <section id="cabinet" hidden>
+      <div class="section-head">
+        <div><h1>Мои питомцы</h1><p id="count"></p></div>
+        <button class="primary" id="add">+ Добавить питомца</button>
+      </div>
+      <div id="empty" hidden><p>Здесь появятся карточки ваших питомцев.</p><button class="secondary" id="first">Добавить первого питомца</button></div>
+      <ul id="pets"></ul>
+    </section>
+  </main>
+  <dialog id="editor" aria-labelledby="editor-title">
+    <form id="pet-form">
+      <div class="dialog-head"><h2 id="editor-title"></h2><button type="button" class="close" aria-label="Закрыть">×</button></div>
+      <div class="fields">
+        <label>Имя<input name="name" required maxlength="60" autofocus></label>
+        <label>Вид<input name="species" list="species-options" required maxlength="40"></label>
+        <datalist id="species-options"><option>Кошка</option><option>Собака</option><option>Кролик</option><option>Попугай</option></datalist>
+        <label>Порода<input name="breed" maxlength="80"></label>
+        <label>Пол<select name="sex"><option value="">Не указан</option><option>Самка</option><option>Самец</option></select></label>
+        <label>Дата рождения<input type="date" name="birthday"></label>
+        <label>Вес, кг<input type="number" name="weight" min="0.001" max="5000" step="any"></label>
+        <label class="wide">Заметки<textarea name="notes" maxlength="1000" rows="3"></textarea></label>
+        <div class="wide photo-field">
+          <img id="preview" alt="Фото питомца" hidden>
+          <div><label>Фото<input id="photo" type="file" accept="image/*"></label>
+          <button type="button" id="remove-photo" hidden>Убрать фото</button></div>
+        </div>
+      </div>
+      <p id="form-error" class="error" role="alert"></p>
+      <div class="actions"><button class="primary" id="save">Сохранить</button><button type="button" class="secondary" id="cancel">Отмена</button></div>
+    </form>
+  </dialog>
+  <dialog id="confirm-delete" aria-labelledby="delete-title">
+    <form id="delete-form">
+      <h2 id="delete-title">Удалить карточку?</h2>
+      <p id="delete-name"></p>
+      <p id="delete-error" class="error" role="alert"></p>
+      <div class="actions"><button type="button" class="secondary" id="keep" autofocus>Отмена</button><button class="danger" id="delete">Удалить</button></div>
+    </form>
+  </dialog>
+</body>
+</html>
