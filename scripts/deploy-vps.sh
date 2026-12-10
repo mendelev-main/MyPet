@@ -17,7 +17,7 @@ candidate=mypet-web-candidate
 exec 9>"$base/deploy.lock"
 flock -w 300 9
 [[ $(stat -c '%u:%a' "$envfile") == '0:600' ]]
-[[ $(stat -c '%u:%a' "$ca") == '0:644' ]]
+
 git -C "$checkout" fetch origin main
 [[ $(git -C "$checkout" rev-parse origin/main) == "$sha" ]] || {
   echo 'The requested release is no longer the tip of main.' >&2
@@ -38,8 +38,14 @@ function health() {
   return 1
 }
 
-runtime=(--env-file "$envfile" --read-only --cap-drop ALL --security-opt no-new-privileges
-  --mount "type=bind,src=$ca,dst=/etc/ssl/mypet-supabase-ca.crt,readonly")
+runtime=(--env-file "$envfile" --read-only --cap-drop ALL --security-opt no-new-privileges)
+if grep -Fxq 'DATABASE_PRIVATE_DOCKER=true' "$envfile"; then
+  [[ $(docker network inspect --format '{{.Internal}}' mypet-db) == true ]]
+  runtime+=(--network bridge --network mypet-db)
+else
+  [[ $(stat -c '%u:%a' "$ca") == '0:644' ]]
+  runtime+=(--mount "type=bind,src=$ca,dst=/etc/ssl/mypet-supabase-ca.crt,readonly")
+fi
 docker rm -f "$candidate" >/dev/null 2>&1 || true
 docker run -d --name "$candidate" "${runtime[@]}" -p 127.0.0.1::3000 "$image" >/dev/null
 candidate_port=$(docker port "$candidate" 3000/tcp)

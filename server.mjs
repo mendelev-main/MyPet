@@ -17,6 +17,7 @@ const { query, schema, petOrder } = openDatabase({
   connection: process.env.DATABASE_URL,
   dataDir: process.env.DATA_DIR || 'data',
   production,
+  privateDocker: process.env.DATABASE_PRIVATE_DOCKER === 'true',
 });
 const tables = { pets: schema + 'pets', sessions: schema + 'sessions', oauth: schema + 'oauth' };
 

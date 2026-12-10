@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { Pool } from 'pg';
 
-export function openDatabase({ connection, dataDir, production }) {
+export function openDatabase({ connection, dataDir, production, privateDocker }) {
   if (production && !connection) throw new Error('DATABASE_URL is required in production');
 
   if (connection) {
@@ -12,7 +12,12 @@ export function openDatabase({ connection, dataDir, production }) {
       throw new Error('DATABASE_URL must be a PostgreSQL connection URI');
     }
     const local = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
-    if (production || !local) {
+    if (privateDocker) {
+      if (url.hostname !== 'mypet-postgres' || url.pathname !== '/mypet' || url.username !== 'mypet_app') {
+        throw new Error('Private Docker mode requires the dedicated My Pet database endpoint');
+      }
+      url.search = '?sslmode=disable';
+    } else if (production || !local) {
       // The hosted connection must validate both the CA and the hostname.
       url.searchParams.set('sslmode', 'verify-full');
       url.searchParams.delete('uselibpqcompat');
