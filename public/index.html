@@ -17,13 +17,16 @@
       <ellipse cx="54" cy="28" rx="6.1" ry="8.2" transform="rotate(30 54 28)"/>
       <path d="M33 31C39 31 42 39 48 43C56 50 51 59 44 59C39 59 36 56 33 56C29 56 26 59 21 59C14 59 10 51 17 44C23 39 27 31 33 31Z"/>
     </symbol>
+    <symbol id="calendar-icon" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="16" rx="3"/><path d="M7.5 3.5v4m9-4v4M3.5 10h17m-12 4h.01m3.99 0h.01m3.99 0h.01m-8 3.5h.01m3.99 0h.01"/></symbol>
+    <symbol id="home-icon" viewBox="0 0 24 24"><path d="m3.5 11 7.3-6.7a1.8 1.8 0 0 1 2.4 0l7.3 6.7M5.5 10v8.5a2 2 0 0 0 2 2h2.3v-4.3a1 1 0 0 1 1-1h2.4a1 1 0 0 1 1 1v4.3h2.3a2 2 0 0 0 2-2V10"/></symbol>
+    <symbol id="person-icon" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.4"/><path d="M5 20v-1.6c0-2.7 2.4-4.4 7-4.4s7 1.7 7 4.4V20"/></symbol>
+    <symbol id="edit-icon" viewBox="0 0 24 24"><path d="m5 19 1-5L16 4l4 4-10 10-5 1ZM13.8 6.2l4 4"/></symbol>
+    <symbol id="share-icon" viewBox="0 0 24 24"><path d="M12 15V3m-4 4 4-4 4 4M6 11H5v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8h-1"/></symbol>
+    <symbol id="trash-icon" viewBox="0 0 24 24"><path d="M5 7h14m-9-3h4m-7 3 1 13h8l1-13m-7 4v5m4-5v5"/></symbol>
   </svg>
-  <header>
+  <header id="login-header">
     <div class="shell masthead">
       <a class="brand" href="/"><span class="brand-icon"><svg class="paw" viewBox="0 0 66 66" aria-hidden="true"><use href="#paw-shape"></use></svg></span>My Pet</a>
-      <form method="post" action="/auth/logout" id="logout" hidden>
-        <span id="username"></span><button>Выйти</button>
-      </form>
     </div>
   </header>
   <main class="shell">
@@ -46,15 +49,53 @@
         <form id="demo" method="post" action="/auth/demo" hidden><button class="demo-signin">Открыть демо</button></form>
       </div>
     </section>
-    <section id="cabinet" hidden>
-      <div class="section-head album-cover">
-        <div class="cover-art" aria-hidden="true"><svg class="paw" viewBox="0 0 66 66" aria-hidden="true"><use href="#paw-shape"></use></svg></div>
-        <div class="cover-copy"><h1>Мои питомцы</h1><p id="count"></p><button class="primary" id="add"><span class="plus" aria-hidden="true"></span>Добавить питомца</button></div>
-      </div>
-      <div id="empty" hidden><p>Добавьте питомца, чтобы создать его карточку.</p></div>
+    <section id="cabinet" class="workspace-view" aria-labelledby="pets-title" hidden>
+      <div class="section-head album-cover"><div class="cover-art" aria-hidden="true"><svg class="paw" viewBox="0 0 66 66" aria-hidden="true"><use href="#paw-shape"></use></svg></div><h1 id="pets-title">Мои питомцы</h1></div>
+      <button class="primary" id="add"><svg class="paw" viewBox="0 0 66 66" aria-hidden="true"><use href="#paw-shape"></use></svg>Добавить питомца</button>
+      <div id="empty" hidden><p>Здесь появятся ваши питомцы.</p></div>
       <ul id="pets"></ul>
     </section>
+    <section id="calendar-view" class="workspace-view" aria-labelledby="calendar-title" hidden>
+      <div class="section-head album-cover"><div class="cover-art" aria-hidden="true"><svg class="nav-icon" aria-hidden="true"><use href="#calendar-icon"></use></svg></div><h1 id="calendar-title">Календарь</h1></div>
+      <div class="calendar">
+      <div class="month-head"><button class="round" id="calendar-prev" aria-label="Предыдущий месяц">‹</button><h2 id="month" aria-live="polite"></h2><button class="round" id="calendar-next" aria-label="Следующий месяц">›</button></div>
+      <div class="week" aria-hidden="true"><span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Вс</span></div>
+      <div class="days" id="days"></div>
+</div>
+
+    </section>
+    <section id="profile-view" class="workspace-view" aria-labelledby="profile-title" hidden>
+      <div class="section-head album-cover"><div class="cover-art" aria-hidden="true"><svg class="nav-icon" aria-hidden="true"><use href="#person-icon"></use></svg></div><h1 id="profile-title">Профиль</h1></div>
+      <div class="profile-card"><svg class="nav-icon" aria-hidden="true"><use href="#person-icon"></use></svg><span id="username"></span></div>
+      <form method="post" action="/auth/logout" id="logout"><button class="danger">Выйти из аккаунта</button></form>
+    </section>
   </main>
+  <nav class="tabs" id="workspace-tabs" aria-label="Основная навигация" hidden>
+    <button type="button" data-view="calendar-view"><svg class="nav-icon" aria-hidden="true"><use href="#calendar-icon"></use></svg>Календарь</button>
+    <button type="button" data-view="cabinet" aria-current="page"><svg class="nav-icon" aria-hidden="true"><use href="#home-icon"></use></svg>Питомцы</button>
+    <button type="button" data-view="profile-view"><svg class="nav-icon" aria-hidden="true"><use href="#person-icon"></use></svg>Профиль</button>
+  </nav>
+  <dialog id="pet-detail" aria-labelledby="pet-detail-title">
+    <div class="dialog-head"><h2 id="pet-detail-title"></h2><button type="button" class="close" id="detail-close" aria-label="Закрыть" autofocus>×</button></div>
+    <div id="detail-photo" class="card-photo"></div>
+    <div id="detail-info"></div>
+    <div id="detail-actions" class="action-list">
+      <button type="button" class="secondary" id="detail-edit"><svg class="nav-icon" aria-hidden="true"><use href="#edit-icon"></use></svg>Редактировать</button>
+      <button type="button" class="secondary" id="detail-share"><svg class="nav-icon" aria-hidden="true"><use href="#share-icon"></use></svg>Общий доступ</button>
+      <button type="button" class="delete-pet" id="detail-delete"><svg class="nav-icon" aria-hidden="true"><use href="#trash-icon"></use></svg>Удалить питомца</button>
+    </div>
+  </dialog>
+  <dialog id="crop-dialog" aria-labelledby="crop-title">
+    <div class="dialog-head"><h2 id="crop-title">Кадрирование фото</h2><button type="button" class="close" id="crop-close" aria-label="Закрыть" autofocus>×</button></div>
+    <div class="crop-frame"><canvas id="crop-canvas" width="1000" height="750" tabindex="0" aria-label="Кадр 4:3. Перетащите фото или сместите его стрелками."></canvas><span class="crop-guides" aria-hidden="true"></span></div>
+    <div class="crop-controls">
+      <p class="field-hint">Перетащите фото. Этот же кадр будет на карточке.</p>
+      <label>Масштаб<input id="crop-zoom" type="range" min="1" max="3" step="0.01" value="1"></label>
+      <div class="actions"><button type="button" class="secondary" id="crop-pick">Выбрать фото</button><button type="button" class="secondary" id="crop-center">По центру</button></div>
+      <p id="crop-error" class="error" role="alert" hidden></p>
+      <button type="button" class="primary" id="crop-apply">Применить кадр</button>
+    </div>
+  </dialog>
   <template id="paw-icon"><svg class="paw" viewBox="0 0 66 66" aria-hidden="true"><use href="#paw-shape"></use></svg></template>
   <dialog id="editor" aria-labelledby="editor-title">
     <form id="pet-form">
@@ -64,6 +105,7 @@
           <input id="photo" type="file" accept="image/*" hidden>
           <button type="button" class="photo-picker" id="pick-photo" aria-label="Добавить фото">
             <img id="preview" alt="" hidden>
+            <span class="photo-action" id="photo-action">Добавить фото</span>
             <svg id="photo-placeholder" class="paw" viewBox="0 0 66 66" aria-hidden="true"><use href="#paw-shape"></use></svg>
           </button>
         </div>
@@ -80,7 +122,6 @@
           <label>Вес, кг<input type="number" inputmode="decimal" name="weight" min="0.001" max="5000" step="any"></label>
           <label class="wide">Заметки<textarea name="notes" maxlength="1000" rows="3"></textarea></label>
         </div>
-        <button type="button" class="delete-pet" id="delete-pet" hidden>Удалить питомца</button>
       </div>
       <div class="editor-footer">
         <p id="form-error" class="error" role="alert"></p>

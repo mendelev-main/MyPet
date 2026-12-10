@@ -1,0 +1,9 @@
+# Миграции PostgreSQL
+
+Для следующих изменений структуры базы My Pet используем Flyway. Текущие SQL-файлы подготовки базы и общего доступа описывают уже установленную схему PostgreSQL.
+
+Перед первой миграцией проверьте снимок установленной схемы и наличие изменений общего доступа из `db/migrations/001_shared_pets.sql`, сделайте резервную копию и воспроизведите установку на тестовой базе. Зафиксируйте эту версию схемы как `1`. Для новой базы подготовьте проверенный файл `B1__initial_mypet_schema.sql`. Для существующей базы My Pet после сверки схемы выполните явный `flyway baseline` с `baselineVersion=1` и выключенным `baselineOnMigrate`. Таблица истории должна находиться в схеме `mypet` отдельной базы My Pet.
+
+Последующие SQL-файлы размещайте в `db/flyway` с именами `V2__description.sql`, `V3__description.sql` и далее. Перед выпуском прогоняйте `validate` и `migrate` на тестовой базе и проверяйте повторный запуск. Flyway подключается отдельной ролью с правами на миграции в схеме `mypet`, приложение продолжает использовать свою роль. Перед первым релизом с новой схемой настройте и проверьте шаг миграции в выпуске. Версию Flyway закрепите в этом шаге.
+
+[Flyway baseline](https://documentation.red-gate.com/flyway/reference/commands/baseline) · [Baseline migrations](https://documentation.red-gate.com/flyway/reference/tutorials/tutorial-baseline-migrations) · [Flyway validate](https://documentation.red-gate.com/flyway/reference/commands/validate)

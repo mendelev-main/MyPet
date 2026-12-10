@@ -63,49 +63,66 @@ function appendStat(stats, label, value) {
   stats.append(stat);
 }
 
+const detail = $('pet-detail');
+let selectedPet;
+
+function petPicture(pet) {
+  if (!pet.photo) return $('paw-icon').content.cloneNode(true);
+  const img = element('img');
+  img.alt = 'Фото питомца ' + pet.name;
+  img.src = pet.photo;
+  return img;
+}
+
+function petInfo(pet) {
+  const content = element('div', '', 'card-body');
+  if (pet.shared) content.append(element('span', 'Общий питомец', 'shared-label'));
+  const stats = element('dl', '', 'pet-stats');
+  appendStat(stats, 'Возраст', pet.birthday ? formatAge(pet.birthday, new Date()) : 'Не указан');
+  appendStat(stats, 'Вес', pet.weight == null ? 'Не указан' : weightFormat.format(pet.weight) + ' кг');
+  content.append(element('p', [pet.species, pet.breed, pet.sex].filter(Boolean).join(' · ')), stats);
+  return content;
+}
+
+function openDetail(pet) {
+  selectedPet = pet;
+  $('pet-detail-title').textContent = pet.name;
+  $('detail-photo').replaceChildren(petPicture(pet));
+  const content = petInfo(pet);
+  if (pet.birthday) {
+    const date = element('time', dateFormat.format(new Date(pet.birthday)));
+    date.dateTime = pet.birthday;
+    const birthday = element('p', 'Дата рождения: ');
+    birthday.append(date);
+    content.append(birthday);
+  }
+  if (pet.notes) content.append(element('p', pet.notes));
+  $('detail-info').replaceChildren(content);
+  show('detail-actions', !pet.shared);
+  detail.showModal();
+}
+
+$('detail-close').onclick = () => detail.close();
+$('detail-edit').onclick = () => { detail.close(); openEditor(selectedPet); };
+$('detail-share').onclick = () => { detail.close(); openSharing(selectedPet); };
+$('detail-delete').onclick = () => { detail.close(); confirmDelete(selectedPet); };
+
 function render() {
-  $('count').textContent = 'Карточек: ' + pets.length;
   show('empty', !pets.length);
-  const today = new Date();
   $('pets').replaceChildren(...pets.map(pet => {
     const card = element('li', '', 'card');
     const picture = element('div', '', 'card-photo');
-    if (pet.photo) {
-      const img = element('img');
-      img.alt = 'Фото питомца ' + pet.name;
-      img.src = pet.photo;
-      img.loading = 'lazy';
-      picture.append(img);
-    } else {
-      picture.append($('paw-icon').content.cloneNode(true));
-    }
-    const content = element('div', '', 'card-body');
-    content.append(element('h3', pet.name));
-    if (pet.shared) content.append(element('span', 'Общий питомец', 'shared-label'));
-    const stats = element('dl', '', 'pet-stats');
-    appendStat(stats, 'Возраст', pet.birthday ? formatAge(pet.birthday, today) : 'Не указан');
-    appendStat(stats, 'Вес', pet.weight == null ? 'Не указан' : weightFormat.format(pet.weight) + ' кг');
-    content.append(stats, element('p', [pet.species, pet.breed, pet.sex].filter(Boolean).join(' · ')));
-    if (pet.birthday) {
-      const date = element('time', dateFormat.format(new Date(pet.birthday)));
-      date.dateTime = pet.birthday;
-      const birthday = element('p', 'Дата рождения: ');
-      birthday.append(date);
-      content.append(birthday);
-    }
-    if (pet.notes) content.append(element('p', pet.notes));
-    if (!pet.shared) {
-      const actions = element('div', '', 'actions');
-      const edit = element('button', 'Редактировать');
-      edit.id = 'pet-' + pet.id;
-      const remove = element('button', 'Удалить');
-      const share = element('button', 'Общий доступ');
-      edit.addEventListener('click', () => openEditor(pet));
-      remove.addEventListener('click', () => confirmDelete(pet));
-      share.addEventListener('click', () => openSharing(pet));
-      actions.append(edit, share, remove);
-      content.append(actions);
-    }
+    const image = petPicture(pet);
+    if (pet.photo) image.loading = 'lazy';
+    picture.append(image);
+    const content = petInfo(pet);
+    const heading = element('h3', pet.name);
+    const open = element('button', pet.name, 'card-open');
+    open.id = 'pet-' + pet.id;
+    open.setAttribute('aria-haspopup', 'dialog');
+    open.onclick = () => openDetail(pet);
+    heading.replaceChildren(open);
+    content.prepend(heading);
     card.append(picture, content);
     return card;
   }));
@@ -186,7 +203,8 @@ function setPhoto(value) {
   else $('preview').removeAttribute('src');
   show('preview', Boolean(value));
   show('photo-placeholder', !value);
-  $('pick-photo').setAttribute('aria-label', value ? 'Заменить фото' : 'Добавить фото');
+  $('photo-action').textContent = value ? 'Настроить фото' : 'Добавить фото';
+  $('pick-photo').setAttribute('aria-label', $('photo-action').textContent);
 }
 
 function openEditor(pet) {
@@ -201,7 +219,6 @@ function openEditor(pet) {
   }
   setPhoto(pet?.photo || '');
   updateAge();
-  show('delete-pet', Boolean(pet));
   editor.showModal();
   editor.querySelector('.editor-body').scrollTop = 0;
 }
@@ -209,7 +226,6 @@ function openEditor(pet) {
 $('add').onclick = () => openEditor();
 $('cancel').onclick = editor.querySelector('.close').onclick = () => editor.close();
 $('keep').onclick = () => confirmation.close();
-$('pick-photo').onclick = () => $('photo').click();
 $('birthday').oninput = updateAge;
 function confirmDelete(pet) {
   deleting = pet.id;
@@ -218,44 +234,117 @@ function confirmDelete(pet) {
   confirmation.showModal();
 }
 
-$('delete-pet').onclick = () => {
-  const pet = pets.find(item => item.id === editing);
-  if (pet) confirmDelete(pet);
-};
+const cropDialog = $('crop-dialog');
+const cropCanvas = $('crop-canvas');
+const cropContext = cropCanvas.getContext('2d');
+let cropImage, cropX, cropY, drag;
 
-$('photo').onchange = async () => {
-  const file = $('photo').files[0];
-  $('photo').value = '';
+function drawCrop() {
+  if (!cropImage) return;
+  const scale = Number($('crop-zoom').value) * Math.max(cropCanvas.width / cropImage.width, cropCanvas.height / cropImage.height);
+  const width = cropImage.width * scale;
+  const height = cropImage.height * scale;
+  const marginX = Math.max(0, (width - cropCanvas.width) / 2);
+  const marginY = Math.max(0, (height - cropCanvas.height) / 2);
+  cropX = Math.max(-marginX, Math.min(marginX, cropX));
+  cropY = Math.max(-marginY, Math.min(marginY, cropY));
+  cropContext.fillStyle = '#fff';
+  cropContext.fillRect(0, 0, cropCanvas.width, cropCanvas.height);
+  cropContext.drawImage(cropImage, -marginX + cropX, -marginY + cropY, width, height);
+}
+
+function showCrop(image) {
+  cropImage?.close?.();
+  cropImage = image;
+  cropX = cropY = 0;
+  $('crop-zoom').value = '1';
+  drawCrop();
+  show('crop-error', false);
+  if (!cropDialog.open) cropDialog.showModal();
+}
+
+async function prepareCrop(file) {
   const revision = ++photoRevision;
-  $('save').disabled = Boolean(file);
+  $('save').disabled = true;
+  $('crop-apply').disabled = true;
   $('form-error').textContent = '';
-  if (!file) return;
-  let bitmap;
+  show('crop-error', false);
   try {
-    if (file.size > 20 * 1024 * 1024) throw new Error('Выберите фото размером до 20 МБ.');
-    bitmap = await createImageBitmap(file).catch(() => { throw new Error('Выберите фото в формате JPEG, PNG или WebP.'); });
-    if (revision !== photoRevision || !editor.open) return;
-    const scale = Math.min(1, 1200 / Math.max(bitmap.width, bitmap.height));
-    const canvas = element('canvas');
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-    const context = canvas.getContext('2d');
-    context.fillStyle = '#fff';
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    setPhoto(canvas.toDataURL('image/jpeg', 0.82));
+    let source;
+    if (file) {
+      if (file.size > 20 * 1024 * 1024) throw new Error('Выберите фото размером до 20 МБ.');
+      source = await createImageBitmap(file).catch(() => { throw new Error('Выберите фото в формате JPEG, PNG или WebP.'); });
+    } else {
+      source = new Image();
+      source.src = photo;
+      await source.decode();
+    }
+    if (revision !== photoRevision || !editor.open) {
+      source.close?.();
+      return;
+    }
+    showCrop(source);
   } catch (error) {
-    if (revision === photoRevision && editor.open) {
-      $('form-error').textContent = error.message;
+    if (revision !== photoRevision || !editor.open) return;
+    const message = file ? error.message : 'Не удалось открыть текущее фото.';
+    if (cropDialog.open) {
+      $('crop-error').textContent = message;
+      show('crop-error');
+    } else {
+      $('form-error').textContent = message;
     }
   } finally {
-    bitmap?.close();
-    if (revision === photoRevision) $('save').disabled = false;
+    if (revision === photoRevision) {
+      $('save').disabled = false;
+      $('crop-apply').disabled = !cropImage;
+    }
   }
+}
+
+$('pick-photo').onclick = () => photo ? prepareCrop() : $('photo').click();
+$('crop-pick').onclick = () => $('photo').click();
+$('photo').onchange = () => {
+  const [file] = $('photo').files;
+  $('photo').value = '';
+  if (file) return prepareCrop(file);
+};
+$('crop-close').onclick = () => cropDialog.close();
+cropDialog.onclose = () => {
+  photoRevision += 1;
+  cropImage?.close?.();
+  cropImage = drag = undefined;
+  $('save').disabled = false;
+};
+$('crop-zoom').oninput = drawCrop;
+$('crop-center').onclick = () => { cropX = cropY = 0; drawCrop(); };
+$('crop-apply').onclick = () => {
+  if (!cropImage) return;
+  setPhoto(cropCanvas.toDataURL('image/jpeg', 0.85));
+  cropDialog.close();
+};
+cropCanvas.onpointerdown = (event) => {
+  cropCanvas.setPointerCapture(event.pointerId);
+  drag = { x: event.clientX, y: event.clientY };
+};
+cropCanvas.onpointermove = (event) => {
+  if (!drag) return;
+  cropX += (event.clientX - drag.x) * cropCanvas.width / cropCanvas.clientWidth;
+  cropY += (event.clientY - drag.y) * cropCanvas.height / cropCanvas.clientHeight;
+  drag = { x: event.clientX, y: event.clientY };
+  drawCrop();
+};
+cropCanvas.onlostpointercapture = () => { drag = undefined; };
+cropCanvas.onkeydown = (event) => {
+  const move = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+  if (!move) return;
+  event.preventDefault();
+  cropX += move[0] * 16;
+  cropY += move[1] * 16;
+  drawCrop();
 };
 
 function setEditorActionsDisabled(disabled) {
-  for (const id of ['save', 'cancel', 'delete-pet', 'pick-photo', 'photo']) {
+  for (const id of ['save', 'cancel', 'pick-photo', 'photo']) {
     $(id).disabled = disabled;
   }
   editor.querySelector('.close').disabled = disabled;
@@ -309,6 +398,48 @@ $('delete-form').onsubmit = async (event) => {
   }
 };
 
+const tabs = Array.from($('workspace-tabs').querySelectorAll('[data-view]'));
+function switchView(view) {
+  for (const tab of tabs) {
+    const selected = tab.dataset.view === view;
+    show(tab.dataset.view, selected);
+    if (selected) tab.setAttribute('aria-current', 'page');
+    else tab.removeAttribute('aria-current');
+  }
+  window.scrollTo(0, 0);
+}
+for (const tab of tabs) tab.onclick = () => switchView(tab.dataset.view);
+
+const today = new Date();
+const month = new Date(today.getFullYear(), today.getMonth(), 1);
+let selectedDay = today.toDateString();
+const monthTitle = new Intl.DateTimeFormat('ru', { month: 'long', year: 'numeric' });
+const fullDate = new Intl.DateTimeFormat('ru', { dateStyle: 'full' });
+
+function renderCalendar() {
+  $('month').textContent = monthTitle.format(month).replace(/ г\.$/, '');
+  const blanks = (month.getDay() + 6) % 7;
+  const count = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+  const cells = Array.from({ length: blanks }, () => element('span'));
+  for (let day = 1; day <= count; day += 1) {
+    const date = new Date(month.getFullYear(), month.getMonth(), day);
+    const button = element('button', String(day));
+    button.setAttribute('aria-label', fullDate.format(date));
+    button.setAttribute('aria-pressed', String(selectedDay === date.toDateString()));
+    if (date.toDateString() === today.toDateString()) button.setAttribute('aria-current', 'date');
+    button.onclick = () => {
+      selectedDay = date.toDateString();
+      for (const cell of $('days').querySelectorAll('button')) cell.setAttribute('aria-pressed', String(cell === button));
+    };
+    cells.push(button);
+  }
+  $('days').replaceChildren(...cells);
+}
+for (const [id, delta] of [['calendar-prev', -1], ['calendar-next', 1]]) {
+  $(id).onclick = () => { month.setMonth(month.getMonth() + delta); renderCalendar(); };
+}
+renderCalendar();
+
 async function initialize() {
   try {
     const session = await request('/api/session');
@@ -316,10 +447,12 @@ async function initialize() {
     const failureMessage = 'Не удалось войти через Google. Попробуйте ещё раз.';
     if (session.name) {
       $('username').textContent = session.name;
-      show('logout');
+      show('login-header', false);
+      document.body.classList.add('signed-in');
       pets = await request('/api/pets');
       render();
-      show('cabinet');
+      show('workspace-tabs');
+      switchView('cabinet');
       $('status').textContent = failed ? failureMessage : '';
       show('status', failed);
     } else {
