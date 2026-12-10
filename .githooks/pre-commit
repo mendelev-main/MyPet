@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+npm run check
+node scripts/harness.mjs --staged
+git diff --cached --check

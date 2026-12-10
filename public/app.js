@@ -45,9 +45,7 @@ function render() {
       img.loading = 'lazy';
       picture.append(img);
     } else {
-      const placeholder = element('span', '🐾');
-      placeholder.setAttribute('aria-hidden', 'true');
-      picture.append(placeholder);
+      picture.append($('paw-icon').content.cloneNode(true));
     }
     const content = element('div', '', 'card-body');
     content.append(element('h3', pet.name), element('p', [pet.species, pet.breed, pet.sex].filter(Boolean).join(' · ')));
@@ -96,7 +94,6 @@ function openEditor(pet) {
 }
 
 $('add').onclick = () => openEditor();
-$('first').onclick = () => openEditor();
 $('cancel').onclick = editor.querySelector('.close').onclick = () => editor.close();
 $('keep').onclick = () => confirmation.close();
 $('remove-photo').onclick = () => {
