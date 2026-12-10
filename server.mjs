@@ -19,7 +19,7 @@ const { query, schema, petOrder } = openDatabase({
   production,
   privateDocker: process.env.DATABASE_PRIVATE_DOCKER === 'true',
 });
-const tables = { pets: schema + 'pets', sessions: schema + 'sessions', oauth: schema + 'oauth' };
+const tables = Object.fromEntries(['pets', 'sessions', 'oauth', 'accounts', 'pet_shares'].map(name => [name, schema + name]));
 
 const assets = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
@@ -107,7 +107,7 @@ async function googleLogin(res, url, cookies) {
     await query(`INSERT INTO ${tables.oauth} (state, verifier, expires) VALUES ($1, $2, $3)`, hash(state), verifier, now + 600_000);
     res.setHeader('Set-Cookie', cookie('oauth_state', state, 600));
     const authorizationParams = new URLSearchParams({
-      client_id: clientId, redirect_uri: redirectUri, response_type: 'code', scope: 'openid profile',
+      client_id: clientId, redirect_uri: redirectUri, response_type: 'code', scope: 'openid profile email',
       state, code_challenge_method: 'S256', code_challenge: hash(verifier),
     });
     return redirect(res, 'https://accounts.google.com/o/oauth2/v2/auth?' + authorizationParams);
@@ -136,12 +136,50 @@ async function googleLogin(res, url, cookies) {
       signal: AbortSignal.timeout(10_000),
     });
     if (!profile.ok) return redirect(res, '/?login=failed');
-    const { sub, name } = await profile.json();
+    const { sub, name, email, email_verified: verified } = await profile.json();
     if (typeof sub !== 'string' || !sub) return redirect(res, '/?login=failed');
-    return startSession(res, cookies, 'google:' + sub, name || 'Пользователь Google');
+    const owner = 'google:' + sub;
+    await query(`INSERT INTO ${tables.accounts} (owner, email) VALUES ($1, $2)
+      ON CONFLICT (owner) DO UPDATE SET email = excluded.email`, owner, verified === true ? normalizeEmail(email) : null);
+    return await startSession(res, cookies, owner, name || 'Пользователь Google');
   } catch {
     return redirect(res, '/?login=failed');
   }
+}
+
+function normalizeEmail(value) {
+  if (typeof value !== 'string') return null;
+  const email = value.trim().toLowerCase();
+  return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null;
+}
+
+async function sharePet(req, res, session, petId, shareId) {
+  if (!session) throw fail(401, 'Войдите в личный кабинет.');
+  const [pet] = await query(`SELECT id FROM ${tables.pets} WHERE id = $1 AND owner = $2`, petId, session.owner);
+  if (!pet) throw fail(404, 'Карточка не найдена.');
+  if (req.method === 'GET') {
+    const shares = await query(`SELECT id, shared_email AS email FROM ${tables.pet_shares} WHERE pet_id = $1 ORDER BY shared_email`, petId);
+    return json(res, 200, shares);
+  }
+  if (req.method === 'DELETE') {
+    const [revoked] = await query(`DELETE FROM ${tables.pet_shares} WHERE id = $1 AND pet_id = $2 RETURNING id`, shareId, petId);
+    if (!revoked) throw fail(404, 'Доступ уже отозван.');
+    return res.writeHead(204).end();
+  }
+
+  const [account] = await query(`SELECT email FROM ${tables.accounts} WHERE owner = $1`, session.owner);
+  if (!account?.email) throw fail(403, 'Войдите заново через Google, чтобы подтвердить свой email.');
+  const email = normalizeEmail((await body(req))?.email);
+  if (!email) throw fail(400, 'Введите корректный email.');
+  if (email === account.email) throw fail(400, 'У вас уже есть доступ к своему питомцу.');
+  const matches = await query(`SELECT owner FROM ${tables.accounts} WHERE email = $1 LIMIT 2`, email);
+  if (matches.length !== 1) {
+    throw fail(404, 'Не удалось добавить пользователя. Проверьте адрес и попросите его войти в My Pet через Google.');
+  }
+  await query(`INSERT INTO ${tables.pet_shares} (id, pet_id, member, shared_email)
+    SELECT $1, id, $2, $3 FROM ${tables.pets} WHERE id = $4 AND owner = $5
+    ON CONFLICT (pet_id, member) DO NOTHING`, randomUUID(), matches[0].owner, email, petId, session.owner);
+  return res.writeHead(204).end();
 }
 
 async function route(req, res) {
@@ -155,7 +193,9 @@ async function route(req, res) {
         await query(`SELECT
           EXISTS (SELECT 1 FROM ${tables.pets}),
           EXISTS (SELECT 1 FROM ${tables.sessions}),
-          EXISTS (SELECT 1 FROM ${tables.oauth})`);
+          EXISTS (SELECT 1 FROM ${tables.oauth}),
+          EXISTS (SELECT 1 FROM ${tables.accounts}),
+          EXISTS (SELECT 1 FROM ${tables.pet_shares})`);
         return json(res, 200, { ok: true });
       } catch {
         return json(res, 503, { ok: false });
@@ -180,11 +220,19 @@ async function route(req, res) {
   if (req.method === 'GET' && path === '/api/session') {
     return json(res, 200, { name: session?.name ?? null, demo, google });
   }
+  const shares = /^\/api\/pets\/([0-9a-f-]{36})\/shares(?:\/([0-9a-f-]{36}))?$/.exec(path);
+  if (shares && (shares[2] ? req.method === 'DELETE' : ['GET', 'POST'].includes(req.method))) {
+    return sharePet(req, res, session, shares[1], shares[2]);
+  }
   if (path === '/api/pets' && ['GET', 'POST'].includes(req.method)) {
     if (!session) throw fail(401, 'Войдите в личный кабинет.');
     if (req.method === 'GET') {
-      const pets = await query(`SELECT id, data FROM ${tables.pets} WHERE owner = $1 ORDER BY ${petOrder} DESC`, session.owner);
-      return json(res, 200, pets.map(({ id, data }) => ({ id, ...(typeof data === 'string' ? JSON.parse(data) : data) })));
+      const pets = await query(`SELECT p.id, p.data, p.owner FROM ${tables.pets} p
+        LEFT JOIN ${tables.pet_shares} s ON s.pet_id = p.id AND s.member = $1
+        WHERE p.owner = $1 OR s.member IS NOT NULL ORDER BY p.${petOrder} DESC`, session.owner);
+      return json(res, 200, pets.map(({ id, data, owner }) => ({
+        id, ...(typeof data === 'string' ? JSON.parse(data) : data), shared: owner !== session.owner,
+      })));
     }
     const pet = petData(await body(req));
     const id = randomUUID();

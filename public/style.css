@@ -217,3 +217,21 @@ input, textarea, select {
 @media (prefers-reduced-transparency: reduce) {
   .masthead { background: var(--paper); backdrop-filter: none; }
 }
+
+.shared-label {
+  display: inline-block; margin-top: 8px; color: var(--blue); font-size: 13px; font-weight: 650;
+}
+.share-pet-name { color: var(--muted); font-weight: 650; overflow-wrap: anywhere; }
+#share-form {
+  display: grid; gap: 12px; padding: 15px; border-radius: 18px; background: #eaf5ff;
+}
+#share-submit { justify-self: start; }
+#share-status:empty { display: none; }
+#share-dialog h3 { font-size: 18px; margin-top: 18px; }
+#share-list { list-style: none; margin: 0; padding: 0; }
+#share-list li {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 8px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere;
+}
+#share-list li span { min-width: 0; }
+#share-list button { flex-shrink: 0; }

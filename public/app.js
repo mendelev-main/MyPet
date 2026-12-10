@@ -3,6 +3,9 @@ const show = (id, visible = true) => { $(id).hidden = !visible; };
 const editor = $('editor');
 const confirmation = $('confirm-delete');
 const form = $('pet-form');
+const shareDialog = $('share-dialog');
+let sharingPet;
+let shareBusy = false;
 let pets = [];
 let editing;
 let deleting;
@@ -78,6 +81,7 @@ function render() {
     }
     const content = element('div', '', 'card-body');
     content.append(element('h3', pet.name));
+    if (pet.shared) content.append(element('span', 'Общий питомец', 'shared-label'));
     const stats = element('dl', '', 'pet-stats');
     appendStat(stats, 'Возраст', pet.birthday ? formatAge(pet.birthday, today) : 'Не указан');
     appendStat(stats, 'Вес', pet.weight == null ? 'Не указан' : weightFormat.format(pet.weight) + ' кг');
@@ -90,18 +94,91 @@ function render() {
       content.append(birthday);
     }
     if (pet.notes) content.append(element('p', pet.notes));
-    const actions = element('div', '', 'actions');
-    const edit = element('button', 'Редактировать');
-    edit.id = 'pet-' + pet.id;
-    const remove = element('button', 'Удалить');
-    edit.addEventListener('click', () => openEditor(pet));
-    remove.addEventListener('click', () => confirmDelete(pet));
-    actions.append(edit, remove);
-    content.append(actions);
+    if (!pet.shared) {
+      const actions = element('div', '', 'actions');
+      const edit = element('button', 'Редактировать');
+      edit.id = 'pet-' + pet.id;
+      const remove = element('button', 'Удалить');
+      const share = element('button', 'Общий доступ');
+      edit.addEventListener('click', () => openEditor(pet));
+      remove.addEventListener('click', () => confirmDelete(pet));
+      share.addEventListener('click', () => openSharing(pet));
+      actions.append(edit, share, remove);
+      content.append(actions);
+    }
     card.append(picture, content);
     return card;
   }));
 }
+
+function setShareStatus(message, error = false) {
+  $('share-status').textContent = message;
+  $('share-status').classList.toggle('error', error);
+}
+
+function setSharingBusy(busy) {
+  shareBusy = busy;
+  $('share-submit').disabled = busy;
+  $('share-close').disabled = busy;
+  for (const button of $('share-list').querySelectorAll('button')) button.disabled = busy;
+}
+
+async function listShares(path) {
+  const members = await request(path);
+  const items = members.map(({ id, email }) => {
+    const row = element('li');
+    const remove = element('button', 'Отозвать');
+    remove.type = 'button';
+    remove.setAttribute('aria-label', 'Отозвать доступ для ' + email);
+    remove.addEventListener('click', () => changeSharing(path, path + '/' + id, 'DELETE'));
+    row.append(element('span', email), remove);
+    return row;
+  });
+  $('share-list').replaceChildren(...items);
+  show('share-list-title', items.length > 0);
+}
+
+async function changeSharing(path, target, method, data) {
+  if (shareBusy) return;
+  setSharingBusy(true);
+  setShareStatus('');
+  try {
+    await request(target, method, data);
+    if (method === 'POST') $('share-form').reset();
+    await listShares(path);
+    setShareStatus(method === 'POST' ? 'Доступ предоставлен.' : 'Доступ отозван.');
+  } catch (error) {
+    setShareStatus(error.message, true);
+  } finally {
+    setSharingBusy(false);
+  }
+}
+
+async function openSharing(pet) {
+  sharingPet = '/api/pets/' + pet.id + '/shares';
+  $('share-pet-name').textContent = pet.name;
+  $('share-form').reset();
+  $('share-list').replaceChildren();
+  show('share-list-title', false);
+  setShareStatus('Загружаем список…');
+  setSharingBusy(true);
+  shareDialog.showModal();
+  try {
+    await listShares(sharingPet);
+    setShareStatus('');
+  } catch (error) {
+    setShareStatus(error.message, true);
+  } finally {
+    setSharingBusy(false);
+  }
+}
+
+$('share-close').onclick = () => { if (!shareBusy) shareDialog.close(); };
+shareDialog.addEventListener('cancel', (event) => { if (shareBusy) event.preventDefault(); });
+$('share-form').onsubmit = (event) => {
+  event.preventDefault();
+  return changeSharing(sharingPet, sharingPet, 'POST', { email: $('share-email').value });
+};
 
 function setPhoto(value) {
   photo = value;

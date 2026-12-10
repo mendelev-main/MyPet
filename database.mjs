@@ -40,14 +40,25 @@ export function openDatabase({ connection, dataDir, production, privateDocker })
   const db = new DatabaseSync(join(dataDir, 'mypet.sqlite'));
   db.exec(`
     PRAGMA journal_mode = WAL;
+    PRAGMA foreign_keys = ON;
     CREATE TABLE IF NOT EXISTS pets (id TEXT PRIMARY KEY, owner TEXT NOT NULL, data TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS pets_owner ON pets(owner);
     CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, owner TEXT NOT NULL, name TEXT NOT NULL, expires INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS oauth (state TEXT PRIMARY KEY, verifier TEXT NOT NULL, expires INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS accounts (owner TEXT PRIMARY KEY, email TEXT);
+    CREATE INDEX IF NOT EXISTS accounts_email ON accounts(email);
+    CREATE TABLE IF NOT EXISTS pet_shares (
+      id TEXT PRIMARY KEY,
+      pet_id TEXT NOT NULL REFERENCES pets(id) ON DELETE CASCADE,
+      member TEXT NOT NULL REFERENCES accounts(owner) ON DELETE CASCADE,
+      shared_email TEXT NOT NULL,
+      UNIQUE (pet_id, member)
+    );
+    CREATE INDEX IF NOT EXISTS pet_shares_member ON pet_shares(member, pet_id);
   `);
   return {
     schema: '',
     petOrder: 'rowid',
-    query: (sql, ...parameters) => db.prepare(sql.replace(/\$\d+/g, '?')).all(...parameters),
+    query: (sql, ...parameters) => db.prepare(sql.replace(/\$(\d+)/g, '?$1')).all(Object.fromEntries(parameters.map((value, index) => ['?' + (index + 1), value]))),
   };
 }

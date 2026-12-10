@@ -88,6 +88,21 @@
       </div>
     </form>
   </dialog>
+  <dialog id="share-dialog" aria-labelledby="share-title">
+    <div class="dialog-head">
+      <h2 id="share-title">Общий питомец</h2>
+      <button type="button" class="close" id="share-close" aria-label="Закрыть" autofocus>×</button>
+    </div>
+    <p id="share-pet-name" class="share-pet-name"></p>
+    <form id="share-form">
+      <label>Email пользователя <input id="share-email" type="email" placeholder="name@example.com" maxlength="254" inputmode="email" autocapitalize="off" required></label>
+      <p class="field-hint">Укажите email, с которым человек уже входил в My Pet. Он сможет просматривать карточку.</p>
+      <button class="primary" id="share-submit">Дать доступ</button>
+    </form>
+    <p id="share-status" role="status"></p>
+    <h3 id="share-list-title" hidden>Есть доступ</h3>
+    <ul id="share-list" aria-labelledby="share-list-title"></ul>
+  </dialog>
   <dialog id="confirm-delete" aria-labelledby="delete-title">
     <form id="delete-form">
       <h2 id="delete-title">Удалить карточку?</h2>

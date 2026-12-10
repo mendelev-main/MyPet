@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
+import { createHash, randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { DatabaseSync } from 'node:sqlite';
+import { Client } from 'pg';
 
 const port = '3013';
 const origin = 'http://127.0.0.1:' + port;
@@ -37,6 +40,30 @@ async function login() {
   return response.headers.getSetCookie()[0].split(';')[0];
 }
 
+async function withGoogleFixtures(check) {
+  const postgres = database ? new Client({ connectionString: database }) : null;
+  const sqlite = database ? null : new DatabaseSync(join(dataDir, 'mypet.sqlite'));
+  const schema = database ? 'mypet.' : '';
+  const accounts = ['owner', 'viewer'].map(name => ({
+    owner: 'google:test-' + randomUUID(), token: randomUUID(), email: name + '-' + randomUUID() + '@example.test',
+  }));
+  function insert(sql, args) {
+    return postgres ? postgres.query(sql, args) : sqlite.prepare(sql.replace(/\$\d+/g, '?')).run(...args);
+  }
+  try {
+    await postgres?.connect();
+    for (const { owner, email, token } of accounts) {
+      await insert(`INSERT INTO ${schema}accounts (owner, email) VALUES ($1, $2)`, [owner, email]);
+      await insert(`INSERT INTO ${schema}sessions (token, owner, name, expires) VALUES ($1, $2, $3, $4)`,
+        [createHash('sha256').update(token).digest('base64url'), owner, email, Date.now() + 60_000]);
+    }
+    await check(accounts[0], accounts[1]);
+  } finally {
+    await postgres?.end();
+    sqlite?.close();
+  }
+}
+
 try {
   let ready = false;
   for (let attempt = 0; attempt < 30 && server.exitCode === null; attempt += 1) {
@@ -56,6 +83,7 @@ try {
   assert.equal(authorization.origin, 'https://accounts.google.com');
   assert.equal(authorization.searchParams.get('redirect_uri'), origin + '/auth/google/callback');
   assert.equal(authorization.searchParams.get('code_challenge_method'), 'S256');
+  assert.ok(authorization.searchParams.get('scope').split(' ').includes('email'));
   const oauthState = authorization.searchParams.get('state');
   assert.ok(oauthState);
   const oauthCookie = oauth.headers.getSetCookie()[0].split(';')[0];
@@ -91,6 +119,37 @@ try {
   assert.equal((await call('/auth/logout', 'POST', first)).status, 303);
   assert.equal((await call('/auth/logout', 'POST', second)).status, 303);
   assert.equal((await call('/api/pets', 'GET', first)).status, 401);
+
+  await withGoogleFixtures(async (owner, viewer) => {
+    const ownerCookie = 'session=' + owner.token;
+    const viewerCookie = 'session=' + viewer.token;
+    const created = await call('/api/pets', 'POST', ownerCookie, pet);
+    assert.equal(created.status, 201);
+    const path = '/api/pets/' + (await created.json()).id;
+    const sharePath = path + '/shares';
+    assert.equal((await call(sharePath, 'GET', viewerCookie)).status, 404);
+    assert.equal((await call(sharePath, 'POST', viewerCookie, { email: owner.email })).status, 404);
+    assert.equal((await call(sharePath, 'POST', ownerCookie, { email: 'absent@example.test' })).status, 404);
+    assert.equal((await call(sharePath, 'POST', ownerCookie, { email: owner.email })).status, 400);
+    assert.equal((await call(sharePath, 'POST', ownerCookie, { email: viewer.email.toUpperCase() })).status, 204);
+    assert.equal((await call(sharePath, 'POST', ownerCookie, { email: viewer.email })).status, 204);
+    const members = await (await call(sharePath, 'GET', ownerCookie)).json();
+    assert.equal(members.length, 1);
+    assert.equal(members[0].email, viewer.email);
+    const cards = await (await call('/api/pets', 'GET', viewerCookie)).json();
+    assert.equal(cards.length, 1);
+    assert.equal(cards[0].name, pet.name);
+    assert.equal(cards[0].shared, true);
+    assert.equal((await call(path, 'PUT', viewerCookie, pet)).status, 404);
+    assert.equal((await call(path, 'DELETE', viewerCookie)).status, 404);
+    const revokePath = sharePath + '/' + members[0].id;
+    assert.equal((await call(revokePath, 'DELETE', viewerCookie)).status, 404);
+    assert.equal((await call(revokePath, 'DELETE', ownerCookie)).status, 204);
+    assert.deepEqual(await (await call('/api/pets', 'GET', viewerCookie)).json(), []);
+    assert.equal((await call(sharePath, 'POST', ownerCookie, { email: viewer.email })).status, 204);
+    assert.equal((await call(path, 'DELETE', ownerCookie)).status, 204);
+    assert.deepEqual(await (await call('/api/pets', 'GET', viewerCookie)).json(), []);
+  });
 
   console.log((database ? 'PostgreSQL' : 'SQLite') + ' storage checks passed.');
 } finally {

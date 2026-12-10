@@ -40,6 +40,8 @@ fi
   printf '%s\n' 'GRANT CONNECT ON DATABASE mypet TO mypet_app;'
 } | db mypet -1 -f -
 
+db mypet -1 -f - < "$(dirname -- "$schema")/../../db/migrations/001_shared_pets.sql"
+
 if ! docker network inspect mypet-db >/dev/null 2>&1; then
   docker network create --internal mypet-db >/dev/null
 fi

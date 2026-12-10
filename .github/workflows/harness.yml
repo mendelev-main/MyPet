@@ -39,6 +39,7 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -c 'CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;'
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -f supabase/migrations/20261210115253_mypet_server_schema.sql
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -c "ALTER ROLE mypet_app LOGIN PASSWORD 'local-mypet-test-password';"
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -f db/migrations/001_shared_pets.sql
           npm run test:storage
       - name: Check commit documentation
         env:
