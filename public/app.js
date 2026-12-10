@@ -101,8 +101,11 @@ function render() {
 
 function setPhoto(value) {
   photo = value;
-  $('preview').src = value || 'data:,';
+  if (value) $('preview').src = value;
+  else $('preview').removeAttribute('src');
   show('preview', Boolean(value));
+  show('photo-placeholder', !value);
+  $('pick-photo').textContent = value ? 'Заменить фото' : 'Добавить фото';
   show('remove-photo', Boolean(value));
 }
 
@@ -118,11 +121,13 @@ function openEditor(pet) {
   }
   setPhoto(pet?.photo || '');
   editor.showModal();
+  editor.querySelector('.editor-body').scrollTop = 0;
 }
 
 $('add').onclick = () => openEditor();
 $('cancel').onclick = editor.querySelector('.close').onclick = () => editor.close();
 $('keep').onclick = () => confirmation.close();
+$('pick-photo').onclick = () => $('photo').click();
 $('remove-photo').onclick = () => {
   photoRevision += 1;
   $('save').disabled = false;
@@ -161,14 +166,20 @@ $('photo').onchange = async () => {
   }
 };
 
+function setEditorActionsDisabled(disabled) {
+  for (const id of ['save', 'cancel', 'remove-photo', 'pick-photo', 'photo']) {
+    $(id).disabled = disabled;
+  }
+  editor.querySelector('.close').disabled = disabled;
+}
+
 form.onsubmit = async (event) => {
   event.preventDefault();
   if ($('save').disabled) return;
   const data = Object.fromEntries(new FormData(form));
   data.weight = data.weight ? Number(data.weight) : null;
   data.photo = photo;
-  $('save').disabled = true;
-  $('cancel').disabled = editor.querySelector('.close').disabled = $('remove-photo').disabled = $('photo').disabled = true;
+  setEditorActionsDisabled(true);
   $('form-error').textContent = '';
   const preventClose = (cancel) => cancel.preventDefault();
   editor.addEventListener('cancel', preventClose);
@@ -182,7 +193,7 @@ form.onsubmit = async (event) => {
     $('form-error').textContent = error.message;
   } finally {
     editor.removeEventListener('cancel', preventClose);
-    $('save').disabled = $('cancel').disabled = editor.querySelector('.close').disabled = $('remove-photo').disabled = $('photo').disabled = false;
+    setEditorActionsDisabled(false);
   }
 };
 
