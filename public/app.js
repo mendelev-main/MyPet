@@ -5,7 +5,6 @@ const confirmation = $('confirm-delete');
 const form = $('pet-form');
 let pets = [];
 let editing;
-let deleting;
 let photo = '';
 let photoRevision = 0;
 
@@ -34,7 +33,6 @@ function element(tag, value, className) {
 
 const ageFormat = new Intl.NumberFormat('ru', { style: 'unit', unit: 'year', unitDisplay: 'long' });
 const monthFormat = new Intl.NumberFormat('ru', { style: 'unit', unit: 'month', unitDisplay: 'long' });
-const dateFormat = new Intl.DateTimeFormat('ru', { dateStyle: 'long', timeZone: 'UTC' });
 const weightFormat = new Intl.NumberFormat('ru', { maximumFractionDigits: 3 });
 
 function formatAge(birthday, today) {
@@ -46,55 +44,45 @@ function formatAge(birthday, today) {
   return 'Меньше месяца';
 }
 
-function appendStat(stats, label, value) {
-  const stat = element('div', '', 'pet-stat');
-  stat.append(element('dt', label), element('dd', value));
-  stats.append(stat);
+function updateAge() {
+  const birthday = $('birthday').value;
+  const today = new Date();
+  const valid = birthday && new Date(birthday + 'T00:00:00Z') <= Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  $('pet-age').textContent = valid ? 'Возраст: ' + formatAge(birthday, today) : '';
+  show('pet-age', Boolean(valid));
 }
 
 function render() {
   $('count').textContent = 'Карточек: ' + pets.length;
   show('empty', !pets.length);
-  const today = new Date();
   $('pets').replaceChildren(...pets.map(pet => {
-    const card = element('li', '', 'card');
-    const picture = element('div', '', 'card-photo');
+    const card = element('li');
+    const tile = element('button', '', 'pet-tile');
+    tile.type = 'button';
+    tile.id = 'pet-' + pet.id;
+    tile.setAttribute('aria-haspopup', 'dialog');
+    const picture = element('span', '', 'card-photo');
+    picture.setAttribute('aria-hidden', 'true');
     if (pet.photo) {
       const img = element('img');
-      img.alt = 'Фото питомца ' + pet.name;
+      img.alt = '';
       img.src = pet.photo;
       img.loading = 'lazy';
       picture.append(img);
     } else {
       picture.append($('paw-icon').content.cloneNode(true));
     }
-    const content = element('div', '', 'card-body');
-    content.append(element('h3', pet.name));
-    const stats = element('dl', '', 'pet-stats');
-    appendStat(stats, 'Возраст', pet.birthday ? formatAge(pet.birthday, today) : 'Не указан');
-    appendStat(stats, 'Вес', pet.weight == null ? 'Не указан' : weightFormat.format(pet.weight) + ' кг');
-    content.append(stats, element('p', [pet.species, pet.breed, pet.sex].filter(Boolean).join(' · ')));
-    if (pet.birthday) {
-      const date = element('time', dateFormat.format(new Date(pet.birthday)));
-      date.dateTime = pet.birthday;
-      const birthday = element('p', 'Дата рождения: ');
-      birthday.append(date);
-      content.append(birthday);
+    const content = element('span', '', 'card-body');
+    content.append(
+      element('span', pet.name, 'pet-name'),
+      element('span', [pet.species, pet.breed, pet.sex].filter(Boolean).join(' · '), 'pet-details'),
+    );
+    if (pet.weight != null) {
+      content.append(element('span', weightFormat.format(pet.weight) + ' кг', 'pet-weight'));
     }
-    if (pet.notes) content.append(element('p', pet.notes));
-    const actions = element('div', '', 'actions');
-    const edit = element('button', 'Редактировать');
-    const remove = element('button', 'Удалить');
-    edit.addEventListener('click', () => openEditor(pet));
-    remove.addEventListener('click', () => {
-      deleting = pet.id;
-      $('delete-name').textContent = 'Будет удалена карточка питомца «' + pet.name + '».';
-      $('delete-error').textContent = '';
-      confirmation.showModal();
-    });
-    actions.append(edit, remove);
-    content.append(actions);
-    card.append(picture, content);
+    tile.append(picture, content);
+    tile.addEventListener('click', () => openEditor(pet));
+    card.append(tile);
     return card;
   }));
 }
@@ -105,8 +93,7 @@ function setPhoto(value) {
   else $('preview').removeAttribute('src');
   show('preview', Boolean(value));
   show('photo-placeholder', !value);
-  $('pick-photo').textContent = value ? 'Заменить фото' : 'Добавить фото';
-  show('remove-photo', Boolean(value));
+  $('pick-photo').setAttribute('aria-label', value ? 'Заменить фото' : 'Добавить фото');
 }
 
 function openEditor(pet) {
@@ -120,6 +107,8 @@ function openEditor(pet) {
     form.elements.namedItem(field).value = pet?.[field] ?? '';
   }
   setPhoto(pet?.photo || '');
+  updateAge();
+  show('delete-pet', Boolean(pet));
   editor.showModal();
   editor.querySelector('.editor-body').scrollTop = 0;
 }
@@ -128,15 +117,18 @@ $('add').onclick = () => openEditor();
 $('cancel').onclick = editor.querySelector('.close').onclick = () => editor.close();
 $('keep').onclick = () => confirmation.close();
 $('pick-photo').onclick = () => $('photo').click();
-$('remove-photo').onclick = () => {
-  photoRevision += 1;
-  $('save').disabled = false;
-  $('photo').value = '';
-  setPhoto('');
+$('birthday').oninput = updateAge;
+$('delete-pet').onclick = () => {
+  const pet = pets.find(item => item.id === editing);
+  if (!pet) return;
+  $('delete-name').textContent = 'Будет удалена карточка питомца «' + pet.name + '».';
+  $('delete-error').textContent = '';
+  confirmation.showModal();
 };
 
 $('photo').onchange = async () => {
   const file = $('photo').files[0];
+  $('photo').value = '';
   const revision = ++photoRevision;
   $('save').disabled = Boolean(file);
   $('form-error').textContent = '';
@@ -158,7 +150,6 @@ $('photo').onchange = async () => {
   } catch (error) {
     if (revision === photoRevision && editor.open) {
       $('form-error').textContent = error.message;
-      $('photo').value = '';
     }
   } finally {
     bitmap?.close();
@@ -167,7 +158,7 @@ $('photo').onchange = async () => {
 };
 
 function setEditorActionsDisabled(disabled) {
-  for (const id of ['save', 'cancel', 'remove-photo', 'pick-photo', 'photo']) {
+  for (const id of ['save', 'cancel', 'delete-pet', 'pick-photo', 'photo']) {
     $(id).disabled = disabled;
   }
   editor.querySelector('.close').disabled = disabled;
@@ -188,7 +179,7 @@ form.onsubmit = async (event) => {
     pets = editing ? pets.map(pet => pet.id === saved.id ? saved : pet) : [saved, ...pets];
     render();
     editor.close();
-    $('add').focus();
+    ($('pet-' + saved.id) || $('add')).focus();
   } catch (error) {
     $('form-error').textContent = error.message;
   } finally {
@@ -200,7 +191,8 @@ form.onsubmit = async (event) => {
 $('delete-form').onsubmit = async (event) => {
   event.preventDefault();
   if ($('delete').disabled) return;
-  const id = deleting;
+  const id = editing;
+  if (!id) return;
   $('delete').disabled = $('keep').disabled = true;
   $('delete-error').textContent = '';
   const preventClose = (cancel) => cancel.preventDefault();
@@ -210,6 +202,7 @@ $('delete-form').onsubmit = async (event) => {
     pets = pets.filter(pet => pet.id !== id);
     render();
     confirmation.close();
+    editor.close();
     $('add').focus();
   } catch (error) {
     $('delete-error').textContent = error.message;

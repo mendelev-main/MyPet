@@ -121,30 +121,27 @@ button:disabled { opacity: .65; cursor: wait; }
 .plus { display: grid; place-items: center; width: 14px; height: 14px; }
 .plus::before, .plus::after { content: ''; grid-area: 1 / 1; width: 14px; height: 2px; border-radius: 2px; background: currentColor; }
 .plus::after { transform: rotate(90deg); }
-#count, .card p, #empty p { color: var(--muted); }
+#count, #empty p { color: var(--muted); }
 #count { margin-block: 14px 22px; }
 #pets {
   list-style: none; padding: 0; margin: 24px 0 0; display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 24px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 16px;
 }
-.card { background: var(--paper); border: 1px solid var(--line); border-radius: var(--card-radius); padding: 8px; overflow: hidden; }
-.card-photo {
-  display: grid; place-items: center; aspect-ratio: 4 / 3; overflow: hidden;
-  border-radius: calc(var(--card-radius) - 8px); background: var(--sky);
+.pet-tile {
+  display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center;
+  width: 100%; gap: 14px; padding: 14px; text-align: left;
+  border-radius: 22px; background: #eaf5ff; border-color: var(--line);
 }
-.card-photo img { display: block; width: 100%; height: 100%; min-height: 0; object-fit: cover; }
-.card-photo .paw { font-size: 76px; color: #548bc2; }
-.card-body { padding: 16px; overflow-wrap: anywhere; }
-.card-body h3 { font-size: clamp(30px, 7vw, 36px); }
-.pet-stats {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px; margin: 14px 0 16px;
+.card-photo, .photo-picker {
+  border-radius: 50%; overflow: hidden; aspect-ratio: 1;
+  background: var(--sky); display: grid; place-items: center;
 }
-.pet-stat { padding: 10px 12px; border-radius: 16px; background: #eaf5ff; }
-.pet-stat dt { color: var(--muted); font-size: 13px; font-weight: 600; }
-.pet-stat dd { margin: 3px 0 0; font-size: clamp(16px, 4.8vw, 21px); font-weight: 750; line-height: 1.15; }
-.card-body .actions { margin-top: 20px; gap: 8px; }
-.card-body .actions button { font-size: 14px; }
+.card-photo img, #preview { display: block; width: 100%; height: 100%; min-height: 0; object-fit: cover; }
+.card-photo .paw { font-size: 35px; color: #548bc2; }
+.card-body { display: grid; gap: 5px; overflow-wrap: anywhere; }
+.pet-name { font-size: 23px; font-weight: 750; letter-spacing: -.035em; }
+.pet-details, .pet-weight { color: var(--muted); font-size: 14px; font-weight: 500; }
+.pet-weight { color: var(--ink); font-weight: 650; }
 #empty { margin-top: 24px; padding: 10px 20px; background: #fff; border: 1px dashed var(--line); border-radius: 20px; }
 dialog {
   width: min(600px, 100% - 24px); max-height: calc(100dvh - 24px);
@@ -172,17 +169,12 @@ input, textarea, select {
   min-height: 0; overflow-y: auto; overscroll-behavior: contain;
   scroll-padding: 12px;
 }
-.photo-field { padding: 12px; border-radius: 22px; background: #eaf5ff; }
-.photo-field h3 { margin: 0 0 10px 2px; font-size: 15px; letter-spacing: 0; }
-.photo-frame { aspect-ratio: 2 / 1; background: var(--sky); border-radius: 14px; overflow: hidden; }
-#preview { width: 100%; height: 100%; display: block; object-fit: cover; }
-.photo-placeholder {
-  height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center;
-  gap: 5px; color: var(--muted); font-size: 13px;
-}
-.photo-placeholder .paw { font-size: 42px; color: #548bc2; }
-.photo-actions { gap: 8px; margin-top: 10px; }
-.photo-actions button { padding-inline: 12px; font-size: 14px; }
+.photo-field { display: grid; justify-items: center; padding: 4px 0 10px; }
+.photo-picker { width: 112px; padding: 0; border: 1px solid var(--line); }
+.photo-picker .paw { font-size: 49px; color: #548bc2; }
+.date-field { min-width: 0; }
+.field-hint { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+.delete-pet { margin-top: 20px; color: #9b3244; background: var(--paper); border-color: #e7cbd0; }
 .fields :is(input, select) { min-height: 46px; }
 .fields input[type="date"] { appearance: none; }
 .editor-footer { border-top: 1px solid #e1eef9; }
@@ -202,8 +194,6 @@ input, textarea, select {
   #cabinet h1 { max-width: calc(100vw - 130px); font-size: clamp(28px, 6vw, 38px); }
   #count { margin-block: 6px 12px; }
   #pets { grid-template-columns: 1fr; gap: 16px; margin-top: 16px; }
-  .card-photo { aspect-ratio: 1; }
-  .card-body { padding: 14px 12px; }
   #editor {
     width: 100%; max-width: none; max-height: calc(100dvh - 12px);
     margin: auto 0 0; border-radius: 26px 26px 0 0;
