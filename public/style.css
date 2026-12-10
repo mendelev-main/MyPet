@@ -158,7 +158,7 @@ button:disabled { opacity: .65; cursor: wait; }
 .card-open::after { content: ''; position: absolute; inset: 0; border-radius: var(--card-radius); }
 .card-open:focus-visible { outline: none; }
 .card-open:focus-visible::after { outline: 3px solid var(--blue); outline-offset: -3px; }
-#pet-detail {
+:is(#pet-detail, #crop-dialog) {
   position: fixed; inset: 0; margin: auto;
   width: min(600px, 100% - 32px); height: fit-content; max-height: calc(100dvh - 32px);
   overflow-y: auto; overscroll-behavior-y: contain;
@@ -215,10 +215,6 @@ input, textarea, select {
   .shell { width: calc(100% - 36px); }
   #pets { grid-template-columns: 1fr; gap: 16px; margin-top: 16px; }
   .signed-in main { padding-inline: 18px; }
-  #crop-dialog {
-    width: 100%; max-height: calc(100dvh - 12px); margin: auto 0 0;
-    border-radius: 26px 26px 0 0; padding-bottom: max(16px, env(safe-area-inset-bottom));
-  }
   .card-body { padding: 14px 12px; }
   #editor {
     width: 100%; max-width: none; max-height: calc(100dvh - 12px);
@@ -259,7 +255,7 @@ input, textarea, select {
   position: absolute; right: 8px; bottom: 8px; padding: 6px 10px;
   background: var(--paper); color: var(--blue); border-radius: 999px; font-size: 13px;
 }
-#crop-dialog { width: min(480px, 100%); }
+#crop-dialog { width: min(480px, 100% - 32px); }
 .crop-frame { position: relative; aspect-ratio: 4 / 3; margin-top: 12px; }
 .crop-frame canvas { display: block; width: 100%; height: 100%; border-radius: 15px; touch-action: none; cursor: grab; }
 .crop-frame canvas:active { cursor: grabbing; }
