@@ -141,7 +141,7 @@ button:disabled { opacity: .65; cursor: wait; }
 .pet-stat dt { color: var(--muted); font-size: 13px; font-weight: 600; }
 .pet-stat dd { margin: 3px 0 0; font-size: clamp(16px, 4.8vw, 21px); font-weight: 750; line-height: 1.15; }
 .card:hover { border-color: #7baedb; }
-.card-open { display: block; min-height: 0; padding: 0; border: 0; text-align: left; background: transparent; }
+.card-open { display: block; font: inherit; letter-spacing: inherit; overflow-wrap: anywhere; min-height: 0; padding: 0; border: 0; text-align: left; background: transparent; }
 .card-open:hover { box-shadow: none; }
 .card-open::after { content: ''; position: absolute; inset: 0; border-radius: var(--card-radius); }
 .card-open:focus-visible { outline: none; }
