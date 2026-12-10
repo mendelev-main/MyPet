@@ -9,9 +9,18 @@
   <script defer src="/app.js"></script>
 </head>
 <body>
+  <svg class="icon-library" aria-hidden="true" width="0" height="0">
+    <symbol id="paw-shape" viewBox="0 0 64 64" fill="currentColor">
+      <path d="M12 37C7 37 3 31 3 25c0-4 2-7 5-7 5-1 10 5 11 11 1 4-2 8-7 8Z"/>
+      <path d="M24 28c-5 0-9-6-10-12-1-6 2-11 6-11 5-1 10 5 11 12 1 6-2 11-7 11Z"/>
+      <path d="M37 27c-5-1-7-6-6-12C32 8 37 3 42 4c5 1 7 6 6 12-1 7-6 12-11 11Z"/>
+      <path d="M51 36c-4-1-6-5-5-9 2-6 7-11 11-10 4 1 5 5 4 9-1 6-6 11-10 10Z"/>
+      <path d="M31 33c5-1 9 2 12 7 2 3 5 5 8 8 5 5 3 11-2 13-6 2-11-3-17-3-6 0-10 4-16 3-6-1-8-7-5-12 2-3 6-6 8-9 3-4 7-7 12-7Z"/>
+    </symbol>
+  </svg>
   <header>
     <div class="shell masthead">
-      <a class="brand" href="/"><span class="brand-icon"><span class="paw" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></span></span>My Pet</a>
+      <a class="brand" href="/"><span class="brand-icon"><svg class="paw" viewBox="0 0 64 64" aria-hidden="true"><use href="#paw-shape"></use></svg></span>My Pet</a>
       <form method="post" action="/auth/logout" id="logout" hidden>
         <span id="username"></span><button>Выйти</button>
       </form>
@@ -20,7 +29,7 @@
   <main class="shell">
     <p id="status" role="status">Загружаем личный кабинет…</p>
     <section id="welcome" class="album-cover" hidden>
-      <div class="cover-art" aria-hidden="true"><span class="paw" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></span></div>
+      <div class="cover-art" aria-hidden="true"><svg class="paw" viewBox="0 0 64 64" aria-hidden="true"><use href="#paw-shape"></use></svg></div>
       <div class="cover-copy">
       <h1>Альбом ваших<br>питомцев</h1>
       <p class="intro">Соберите фотографии и важные сведения о каждом питомце в одном месте.</p>
@@ -32,14 +41,14 @@
     </section>
     <section id="cabinet" hidden>
       <div class="section-head album-cover">
-        <div class="cover-art" aria-hidden="true"><span class="paw" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></span></div>
+        <div class="cover-art" aria-hidden="true"><svg class="paw" viewBox="0 0 64 64" aria-hidden="true"><use href="#paw-shape"></use></svg></div>
         <div class="cover-copy"><h1>Мои питомцы</h1><p id="count"></p><button class="primary" id="add"><span class="plus" aria-hidden="true"></span>Добавить питомца</button></div>
       </div>
       <div id="empty" hidden><p>Здесь появятся фото и сведения о ваших питомцах.</p></div>
       <ul id="pets"></ul>
     </section>
   </main>
-  <template id="paw-icon"><span class="paw" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></span></template>
+  <template id="paw-icon"><svg class="paw" viewBox="0 0 64 64" aria-hidden="true"><use href="#paw-shape"></use></svg></template>
   <dialog id="editor" aria-labelledby="editor-title">
     <form id="pet-form">
       <div class="dialog-head"><h2 id="editor-title"></h2><button type="button" class="close" aria-label="Закрыть">×</button></div>

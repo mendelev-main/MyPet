@@ -60,14 +60,8 @@ main { padding-block: clamp(24px, 5vw, 54px) 60px; }
   border: 1px solid #fff; border-radius: 40%; transform: rotate(12deg);
   box-shadow: inset 0 0 22px #fff9, 0 12px 24px #4583bd26;
 }
-.paw { display: inline-block; position: relative; width: 1em; height: 1em; font-size: 24px; }
-.paw i, .paw b { position: absolute; background: currentColor; }
-.paw i { width: 22%; height: 30%; border-radius: 54%; }
-.paw i:nth-child(1) { left: 3%; top: 32%; transform: rotate(-31deg); }
-.paw i:nth-child(2) { left: 26%; top: 13%; transform: rotate(-14deg); }
-.paw i:nth-child(3) { right: 26%; top: 13%; transform: rotate(14deg); }
-.paw i:nth-child(4) { right: 3%; top: 32%; transform: rotate(31deg); }
-.paw b { inset: 47% 20% 11%; border-radius: 52% 52% 42% 42%; }
+.icon-library { position: absolute; overflow: hidden; }
+.paw { display: block; width: 1em; height: 1em; font-size: 24px; }
 .cover-art .paw {
   color: #679ed5; font-size: clamp(66px, 13vw, 155px);
   transform: rotate(12deg); filter: drop-shadow(0 2px 0 #fff);
@@ -105,9 +99,17 @@ button:disabled { opacity: .65; cursor: wait; }
   display: grid; place-items: center; aspect-ratio: 4 / 3; overflow: hidden;
   border-radius: calc(var(--card-radius) - 8px); background: var(--sky);
 }
-.card-photo img { width: 100%; height: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+.card-photo img { display: block; width: 100%; height: 100%; min-height: 0; object-fit: cover; }
 .card-photo .paw { font-size: 76px; color: #548bc2; }
 .card-body { padding: 16px; overflow-wrap: anywhere; }
+.card-body h3 { font-size: clamp(30px, 7vw, 36px); }
+.pet-stats {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px; margin: 14px 0 16px;
+}
+.pet-stat { padding: 10px 12px; border-radius: 16px; background: #eaf5ff; }
+.pet-stat dt { color: var(--muted); font-size: 13px; font-weight: 600; }
+.pet-stat dd { margin: 3px 0 0; font-size: clamp(16px, 4.8vw, 21px); font-weight: 750; line-height: 1.15; }
 .card-body .actions { margin-top: 20px; gap: 8px; }
 .card-body .actions button { font-size: 14px; }
 #empty { margin-top: 24px; padding: 10px 20px; background: #fff; border: 1px dashed var(--line); border-radius: 20px; }
@@ -136,6 +138,15 @@ input, textarea, select {
   .cover-art { position: relative; margin: 0 0 12px auto; width: 110px; height: 80px; }
   .cover-art::before { width: 80px; }
   .cover-art .paw { font-size: 56px; }
+  #cabinet .album-cover { padding: 18px 20px; }
+  #cabinet .cover-art { position: absolute; inset: 12px 12px auto auto; width: 64px; height: 64px; margin: 0; }
+  #cabinet .cover-art::before { width: 52px; }
+  #cabinet .cover-art .paw { font-size: 36px; }
+  #cabinet h1 { max-width: calc(100vw - 130px); font-size: clamp(28px, 6vw, 38px); }
+  #count { margin-block: 6px 12px; }
+  #pets { grid-template-columns: 1fr; gap: 16px; margin-top: 16px; }
+  .card-photo { aspect-ratio: 1; }
+  .card-body { padding: 14px 12px; }
 }
 @media (max-width: 420px) {
   .fields { grid-template-columns: minmax(0, 1fr); }

@@ -32,9 +32,30 @@ function element(tag, value, className) {
   return node;
 }
 
+const ageFormat = new Intl.NumberFormat('ru', { style: 'unit', unit: 'year', unitDisplay: 'long' });
+const monthFormat = new Intl.NumberFormat('ru', { style: 'unit', unit: 'month', unitDisplay: 'long' });
+const dateFormat = new Intl.DateTimeFormat('ru', { dateStyle: 'long', timeZone: 'UTC' });
+const weightFormat = new Intl.NumberFormat('ru', { maximumFractionDigits: 3 });
+
+function formatAge(birthday, today) {
+  const birth = new Date(birthday + 'T00:00:00Z');
+  let months = (today.getFullYear() - birth.getUTCFullYear()) * 12 + today.getMonth() - birth.getUTCMonth();
+  if (today.getDate() < birth.getUTCDate()) months -= 1;
+  if (months >= 12) return ageFormat.format(Math.floor(months / 12));
+  if (months > 0) return monthFormat.format(months);
+  return 'Меньше месяца';
+}
+
+function appendStat(stats, label, value) {
+  const stat = element('div', '', 'pet-stat');
+  stat.append(element('dt', label), element('dd', value));
+  stats.append(stat);
+}
+
 function render() {
   $('count').textContent = 'Карточек: ' + pets.length;
   show('empty', !pets.length);
+  const today = new Date();
   $('pets').replaceChildren(...pets.map(pet => {
     const card = element('li', '', 'card');
     const picture = element('div', '', 'card-photo');
@@ -48,12 +69,18 @@ function render() {
       picture.append($('paw-icon').content.cloneNode(true));
     }
     const content = element('div', '', 'card-body');
-    content.append(element('h3', pet.name), element('p', [pet.species, pet.breed, pet.sex].filter(Boolean).join(' · ')));
+    content.append(element('h3', pet.name));
+    const stats = element('dl', '', 'pet-stats');
+    appendStat(stats, 'Возраст', pet.birthday ? formatAge(pet.birthday, today) : 'Не указан');
+    appendStat(stats, 'Вес', pet.weight == null ? 'Не указан' : weightFormat.format(pet.weight) + ' кг');
+    content.append(stats, element('p', [pet.species, pet.breed, pet.sex].filter(Boolean).join(' · ')));
     if (pet.birthday) {
-      const date = new Intl.DateTimeFormat('ru', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(pet.birthday));
-      content.append(element('p', 'Дата рождения: ' + date));
+      const date = element('time', dateFormat.format(new Date(pet.birthday)));
+      date.dateTime = pet.birthday;
+      const birthday = element('p', 'Дата рождения: ');
+      birthday.append(date);
+      content.append(birthday);
     }
-    if (pet.weight !== null) content.append(element('p', new Intl.NumberFormat('ru', { maximumFractionDigits: 3 }).format(pet.weight) + ' кг'));
     if (pet.notes) content.append(element('p', pet.notes));
     const actions = element('div', '', 'actions');
     const edit = element('button', 'Редактировать');
