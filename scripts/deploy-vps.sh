@@ -41,7 +41,11 @@ function health() {
 runtime=(--env-file "$envfile" --read-only --cap-drop ALL --security-opt no-new-privileges)
 if grep -Fxq 'DATABASE_PRIVATE_DOCKER=true' "$envfile"; then
   [[ $(docker network inspect --format '{{.Internal}}' mypet-db) == true ]]
-  runtime+=(--network bridge --network mypet-db)
+  if ! docker network inspect mypet-egress >/dev/null 2>&1; then
+    docker network create mypet-egress >/dev/null
+  fi
+  [[ $(docker network inspect --format '{{.Driver}}:{{.Internal}}' mypet-egress) == bridge:false ]]
+  runtime+=(--network name=mypet-egress,gw-priority=1 --network mypet-db)
 else
   [[ $(stat -c '%u:%a' "$ca") == '0:644' ]]
   runtime+=(--mount "type=bind,src=$ca,dst=/etc/ssl/mypet-supabase-ca.crt,readonly")
