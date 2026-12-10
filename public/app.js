@@ -140,7 +140,7 @@ function openDetail(pet) {
   }
   if (pet.notes) content.append(element('p', pet.notes));
   $('detail-info').replaceChildren(content);
-  show('detail-actions', !pet.shared);
+  show('detail-actions', !pet.shared || pet.fullAccess);
   detail.showModal();
 }
 
@@ -194,19 +194,34 @@ function setShareStatus(message, error = false) {
 function setSharingBusy(busy) {
   shareBusy = busy;
   $('share-submit').disabled = busy;
-  $('share-close').disabled = busy;
-  for (const button of $('share-list').querySelectorAll('button')) button.disabled = busy;
+  $('share-close').disabled = $('share-full-access').disabled = $('share-email').disabled = busy;
+  for (const control of $('share-list').querySelectorAll('button, input')) control.disabled = busy;
 }
 
 async function listShares(path) {
   const members = await request(path);
-  const items = members.map(({ id, email }) => {
+  const items = members.map(({ id, email, fullAccess }) => {
     const row = element('li');
     const remove = element('button', 'Отозвать');
     remove.type = 'button';
+    remove.disabled = shareBusy;
     remove.setAttribute('aria-label', 'Отозвать доступ для ' + email);
     remove.addEventListener('click', () => changeSharing(path, path + '/' + id, 'DELETE'));
-    row.append(element('span', email), remove);
+    const mode = element('label', '', 'share-option');
+    const toggle = element('input');
+    toggle.type = 'checkbox';
+    toggle.disabled = shareBusy;
+    toggle.checked = fullAccess;
+    toggle.setAttribute('aria-label', 'Полный доступ для ' + email);
+    toggle.addEventListener('change', async () => {
+      if (!await changeSharing(path, path + '/' + id, 'PUT', { fullAccess: toggle.checked })) {
+        toggle.checked = fullAccess;
+      }
+    });
+    mode.append(toggle, 'Полный доступ');
+    const member = element('div', '', 'share-member');
+    member.append(element('span', email), mode);
+    row.append(member, remove);
     return row;
   });
   $('share-list').replaceChildren(...items);
@@ -221,9 +236,11 @@ async function changeSharing(path, target, method, data) {
     await request(target, method, data);
     if (method === 'POST') $('share-form').reset();
     await listShares(path);
-    setShareStatus(method === 'POST' ? 'Доступ предоставлен.' : 'Доступ отозван.');
+    setShareStatus({ POST: 'Доступ предоставлен.', PUT: 'Права обновлены.', DELETE: 'Доступ отозван.' }[method]);
+    return true;
   } catch (error) {
     setShareStatus(error.message, true);
+    return false;
   } finally {
     setSharingBusy(false);
   }
@@ -252,7 +269,7 @@ $('share-close').onclick = () => { if (!shareBusy) shareDialog.close(); };
 shareDialog.addEventListener('cancel', (event) => { if (shareBusy) event.preventDefault(); });
 $('share-form').onsubmit = (event) => {
   event.preventDefault();
-  return changeSharing(sharingPet, sharingPet, 'POST', { email: $('share-email').value });
+  return changeSharing(sharingPet, sharingPet, 'POST', { email: $('share-email').value, fullAccess: $('share-full-access').checked });
 };
 
 function setPhoto(value) {
@@ -422,7 +439,7 @@ form.onsubmit = async (event) => {
   editor.addEventListener('cancel', preventClose);
   try {
     const saved = await request(editing ? '/api/pets/' + editing : '/api/pets', editing ? 'PUT' : 'POST', data);
-    pets = editing ? pets.map(pet => pet.id === saved.id ? saved : pet) : [saved, ...pets];
+    pets = editing ? pets.map(pet => pet.id === saved.id ? { ...pet, ...saved } : pet) : [saved, ...pets];
     render();
     editor.close();
     ($('pet-' + saved.id) || $('add')).focus();

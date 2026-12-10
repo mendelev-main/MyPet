@@ -177,13 +177,14 @@
   </dialog>
   <dialog id="share-dialog" aria-labelledby="share-title">
     <div class="dialog-head">
-      <h2 id="share-title">Общий питомец</h2>
+      <h2 id="share-title">Общий доступ</h2>
       <button type="button" class="close" id="share-close" aria-label="Закрыть" autofocus>×</button>
     </div>
     <p id="share-pet-name" class="share-pet-name"></p>
     <form id="share-form">
       <label>Email пользователя <input id="share-email" type="email" placeholder="name@example.com" maxlength="254" inputmode="email" autocapitalize="off" required></label>
-      <p class="field-hint">Укажите email, с которым человек уже входил в My Pet. Он сможет просматривать карточку.</p>
+      <label class="share-option"><input id="share-full-access" type="checkbox" aria-describedby="share-help"> Полный доступ</label>
+      <p class="field-hint" id="share-help">Укажите email пользователя My Pet. Полный доступ разрешает редактировать и удалять карточку, а также управлять доступом.</p>
       <button class="primary" id="share-submit">Дать доступ</button>
     </form>
     <p id="share-status" role="status"></p>

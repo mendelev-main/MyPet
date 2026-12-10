@@ -7,3 +7,7 @@
 Последующие SQL-файлы размещайте в `db/flyway` с именами `V2__description.sql`, `V3__description.sql` и далее. Перед выпуском прогоняйте `validate` и `migrate` на тестовой базе и проверяйте повторный запуск. Flyway подключается отдельной ролью с правами на миграции в схеме `mypet`, приложение продолжает использовать свою роль. Перед первым релизом с новой схемой настройте и проверьте шаг миграции в выпуске. Версию Flyway закрепите в этом шаге.
 
 [Flyway baseline](https://documentation.red-gate.com/flyway/reference/commands/baseline) · [Baseline migrations](https://documentation.red-gate.com/flyway/reference/tutorials/tutorial-baseline-migrations) · [Flyway validate](https://documentation.red-gate.com/flyway/reference/commands/validate)
+
+## Первый выпуск с правами полного доступа
+
+Файл `db/flyway/V2__pet_share_full_access.sql` добавляет флаг прав. Ранее выданные доступы получают значение 0. Для существующей установки на VPS из проверенной версии репозитория запустите `sudo bash scripts/migrate-vps-flyway.sh` до публикации версии приложения. Скрипт сохраняет закрытую резервную копию только базы `mypet`, фиксирует Flyway baseline 1 при первой установке, затем выполняет `migrate` и `validate` в отдельной Docker-сети My Pet. Harness проверяет ту же миграцию на тестовой PostgreSQL.

@@ -41,6 +41,7 @@ export function openDatabase({ connection, dataDir, production, privateDocker })
   db.exec(`
     PRAGMA journal_mode = WAL;
     PRAGMA foreign_keys = ON;
+    PRAGMA busy_timeout = 5000;
     CREATE TABLE IF NOT EXISTS pets (id TEXT PRIMARY KEY, owner TEXT NOT NULL, data TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS pets_owner ON pets(owner);
     CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, owner TEXT NOT NULL, name TEXT NOT NULL, expires INTEGER NOT NULL);
@@ -56,6 +57,16 @@ export function openDatabase({ connection, dataDir, production, privateDocker })
     );
     CREATE INDEX IF NOT EXISTS pet_shares_member ON pet_shares(member, pet_id);
   `);
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    if (!db.prepare('PRAGMA table_info(pet_shares)').all().some(column => column.name === 'full_access')) {
+      db.exec('ALTER TABLE pet_shares ADD COLUMN full_access INTEGER NOT NULL DEFAULT 0 CHECK (full_access IN (0, 1))');
+    }
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
   return {
     schema: '',
     petOrder: 'rowid',

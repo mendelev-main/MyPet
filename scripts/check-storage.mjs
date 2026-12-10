@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,11 +10,30 @@ import { Client } from 'pg';
 
 const port = '3013';
 const origin = 'http://127.0.0.1:' + port;
-const dataDir = await mkdtemp(join(tmpdir(), 'mypet-test-'));
 const database = process.env.TEST_DATABASE_URL || '';
 if (database && !['127.0.0.1', 'localhost', '[::1]'].includes(new URL(database).hostname)) {
   throw new Error('Storage checks require a local test database');
 }
+
+if (process.env.GITHUB_ACTIONS === 'true' && database) {
+  if (database !== 'postgres://mypet_app:local-mypet-test-password@127.0.0.1:5432/postgres') {
+    throw new Error('Flyway checks require the disposable Harness PostgreSQL fixture');
+  }
+  const dockerArgs = [
+    'run', '--rm', '--network', 'host',
+    '-e', 'FLYWAY_URL=jdbc:postgresql://127.0.0.1:5432/postgres',
+    '-e', 'FLYWAY_USER=postgres', '-e', 'FLYWAY_DEFAULT_SCHEMA=mypet',
+    '-e', 'FLYWAY_CONNECT_RETRIES=5', '-e', 'FLYWAY_PASSWORD',
+    '-v', process.cwd() + '/db/flyway:/flyway/sql:ro', 'redgate/flyway:11.20.0',
+  ];
+  for (const command of [['-baselineVersion=1', 'baseline'], ['migrate'], ['validate']]) {
+    execFileSync('docker', [...dockerArgs, ...command], {
+      env: { ...process.env, FLYWAY_PASSWORD: process.env.PGPASSWORD },
+      stdio: 'inherit',
+    });
+  }
+}
+const dataDir = await mkdtemp(join(tmpdir(), 'mypet-test-'));
 const server = spawn(process.execPath, ['server.mjs'], {
   env: {
     ...process.env, HOST: '127.0.0.1', PORT: port, APP_ORIGIN: origin,
@@ -44,7 +63,7 @@ async function withGoogleFixtures(check) {
   const postgres = database ? new Client({ connectionString: database }) : null;
   const sqlite = database ? null : new DatabaseSync(join(dataDir, 'mypet.sqlite'));
   const schema = database ? 'mypet.' : '';
-  const accounts = ['owner', 'viewer'].map(name => ({
+  const accounts = ['owner', 'viewer', 'guest'].map(name => ({
     owner: 'google:test-' + randomUUID(), token: randomUUID(), email: name + '-' + randomUUID() + '@example.test',
   }));
   function insert(sql, args) {
@@ -57,7 +76,7 @@ async function withGoogleFixtures(check) {
       await insert(`INSERT INTO ${schema}sessions (token, owner, name, expires) VALUES ($1, $2, $3, $4)`,
         [createHash('sha256').update(token).digest('base64url'), owner, email, Date.now() + 60_000]);
     }
-    await check(accounts[0], accounts[1]);
+    await check(...accounts);
   } finally {
     await postgres?.end();
     sqlite?.close();
@@ -120,9 +139,10 @@ try {
   assert.equal((await call('/auth/logout', 'POST', second)).status, 303);
   assert.equal((await call('/api/pets', 'GET', first)).status, 401);
 
-  await withGoogleFixtures(async (owner, viewer) => {
+  await withGoogleFixtures(async (owner, viewer, guest) => {
     const ownerCookie = 'session=' + owner.token;
     const viewerCookie = 'session=' + viewer.token;
+    const guestCookie = 'session=' + guest.token;
     const created = await call('/api/pets', 'POST', ownerCookie, pet);
     assert.equal(created.status, 201);
     const path = '/api/pets/' + (await created.json()).id;
@@ -136,6 +156,7 @@ try {
     const members = await (await call(sharePath, 'GET', ownerCookie)).json();
     assert.equal(members.length, 1);
     assert.equal(members[0].email, viewer.email);
+    assert.equal(members[0].fullAccess, false);
     const cards = await (await call('/api/pets', 'GET', viewerCookie)).json();
     assert.equal(cards.length, 1);
     assert.equal(cards[0].name, pet.name);
@@ -143,12 +164,28 @@ try {
     assert.equal((await call(path, 'PUT', viewerCookie, pet)).status, 404);
     assert.equal((await call(path, 'DELETE', viewerCookie)).status, 404);
     const revokePath = sharePath + '/' + members[0].id;
+    assert.equal((await call(revokePath, 'PUT', viewerCookie, { fullAccess: true })).status, 404);
     assert.equal((await call(revokePath, 'DELETE', viewerCookie)).status, 404);
+    assert.equal((await call(revokePath, 'PUT', ownerCookie, { fullAccess: 'true' })).status, 400);
+    assert.equal((await call(revokePath, 'PUT', ownerCookie, { fullAccess: true })).status, 204);
+    assert.equal((await (await call('/api/pets', 'GET', viewerCookie)).json())[0].fullAccess, true);
+    assert.equal((await call(path, 'PUT', viewerCookie, { ...pet, weight: 5 })).status, 200);
+    assert.equal((await (await call('/api/pets', 'GET', ownerCookie)).json())[0].weight, 5);
+    assert.equal((await call(sharePath, 'POST', viewerCookie, { email: owner.email, fullAccess: true })).status, 400);
+    assert.equal((await call(sharePath, 'POST', viewerCookie, { email: guest.email, fullAccess: true })).status, 204);
+    const delegated = await (await call(sharePath, 'GET', viewerCookie)).json();
+    assert.equal(delegated.length, 1);
+    assert.equal(delegated[0].email, guest.email);
+    assert.equal(delegated[0].fullAccess, true);
+    assert.equal((await call(revokePath, 'PUT', ownerCookie, { fullAccess: false })).status, 204);
+    assert.equal((await (await call('/api/pets', 'GET', viewerCookie)).json())[0].fullAccess, false);
+    assert.equal((await call(path, 'PUT', viewerCookie, pet)).status, 404);
+    assert.equal((await call(sharePath, 'GET', viewerCookie)).status, 404);
     assert.equal((await call(revokePath, 'DELETE', ownerCookie)).status, 204);
     assert.deepEqual(await (await call('/api/pets', 'GET', viewerCookie)).json(), []);
-    assert.equal((await call(sharePath, 'POST', ownerCookie, { email: viewer.email })).status, 204);
-    assert.equal((await call(path, 'DELETE', ownerCookie)).status, 204);
-    assert.deepEqual(await (await call('/api/pets', 'GET', viewerCookie)).json(), []);
+    assert.equal((await call(path, 'DELETE', guestCookie)).status, 204);
+    assert.deepEqual(await (await call('/api/pets', 'GET', ownerCookie)).json(), []);
+    assert.deepEqual(await (await call('/api/pets', 'GET', guestCookie)).json(), []);
   });
 
   console.log((database ? 'PostgreSQL' : 'SQLite') + ' storage checks passed.');

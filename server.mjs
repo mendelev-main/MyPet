@@ -154,32 +154,56 @@ function normalizeEmail(value) {
   return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null;
 }
 
+const fullPetAccess = (actor) => `(p.owner = ${actor} OR EXISTS (
+  SELECT 1 FROM ${tables.pet_shares} permission
+  WHERE permission.pet_id = p.id AND permission.member = ${actor} AND permission.full_access = 1
+))`;
+
+function sharePermission(value) {
+  if (typeof value !== 'boolean') throw fail(400, 'Укажите уровень доступа.');
+  return Number(value);
+}
+
 async function sharePet(req, res, session, petId, shareId) {
   if (!session) throw fail(401, 'Войдите в личный кабинет.');
-  const [pet] = await query(`SELECT id FROM ${tables.pets} WHERE id = $1 AND owner = $2`, petId, session.owner);
+  const [pet] = await query(`SELECT p.owner FROM ${tables.pets} p WHERE p.id = $1 AND ${fullPetAccess('$2')}`, petId, session.owner);
   if (!pet) throw fail(404, 'Карточка не найдена.');
   if (req.method === 'GET') {
-    const shares = await query(`SELECT id, shared_email AS email FROM ${tables.pet_shares} WHERE pet_id = $1 ORDER BY shared_email`, petId);
-    return json(res, 200, shares);
+    const shares = await query(`SELECT id, shared_email AS email, full_access FROM ${tables.pet_shares}
+      WHERE pet_id = $1 AND member <> $2 ORDER BY shared_email`, petId, session.owner);
+    return json(res, 200, shares.map(({ id, email, full_access }) => ({ id, email, fullAccess: Boolean(full_access) })));
   }
-  if (req.method === 'DELETE') {
-    const [revoked] = await query(`DELETE FROM ${tables.pet_shares} WHERE id = $1 AND pet_id = $2 RETURNING id`, shareId, petId);
-    if (!revoked) throw fail(404, 'Доступ уже отозван.');
+
+  if (shareId) {
+    const allowed = `EXISTS (SELECT 1 FROM ${tables.pets} p WHERE p.id = $2 AND ${fullPetAccess('$3')})`;
+    let changed;
+    if (req.method === 'DELETE') {
+      [changed] = await query(`DELETE FROM ${tables.pet_shares}
+        WHERE id = $1 AND pet_id = $2 AND member <> $3 AND ${allowed} RETURNING id`, shareId, petId, session.owner);
+    } else {
+      const mode = sharePermission((await body(req))?.fullAccess);
+      [changed] = await query(`UPDATE ${tables.pet_shares} SET full_access = $4
+        WHERE id = $1 AND pet_id = $2 AND member <> $3 AND ${allowed} RETURNING id`, shareId, petId, session.owner, mode);
+    }
+    if (!changed) throw fail(404, 'Доступ не найден.');
     return res.writeHead(204).end();
   }
 
   const [account] = await query(`SELECT email FROM ${tables.accounts} WHERE owner = $1`, session.owner);
   if (!account?.email) throw fail(403, 'Войдите заново через Google, чтобы подтвердить свой email.');
-  const email = normalizeEmail((await body(req))?.email);
+  const input = await body(req);
+  const email = normalizeEmail(input?.email);
+  const mode = sharePermission(input?.fullAccess ?? false);
   if (!email) throw fail(400, 'Введите корректный email.');
-  if (email === account.email) throw fail(400, 'У вас уже есть доступ к своему питомцу.');
+  if (email === account.email) throw fail(400, 'У вас уже есть доступ к этому питомцу.');
   const matches = await query(`SELECT owner FROM ${tables.accounts} WHERE email = $1 LIMIT 2`, email);
   if (matches.length !== 1) {
     throw fail(404, 'Не удалось добавить пользователя. Проверьте адрес и попросите его войти в My Pet через Google.');
   }
-  await query(`INSERT INTO ${tables.pet_shares} (id, pet_id, member, shared_email)
-    SELECT $1, id, $2, $3 FROM ${tables.pets} WHERE id = $4 AND owner = $5
-    ON CONFLICT (pet_id, member) DO NOTHING`, randomUUID(), matches[0].owner, email, petId, session.owner);
+  if (matches[0].owner === pet.owner) throw fail(400, 'У создателя уже есть полный доступ.');
+  await query(`INSERT INTO ${tables.pet_shares} (id, pet_id, member, shared_email, full_access)
+    SELECT $1, p.id, $2, $3, $6 FROM ${tables.pets} p WHERE p.id = $4 AND ${fullPetAccess('$5')}
+    ON CONFLICT (pet_id, member) DO NOTHING`, randomUUID(), matches[0].owner, email, petId, session.owner, mode);
   return res.writeHead(204).end();
 }
 
@@ -196,7 +220,7 @@ async function route(req, res) {
           EXISTS (SELECT 1 FROM ${tables.sessions}),
           EXISTS (SELECT 1 FROM ${tables.oauth}),
           EXISTS (SELECT 1 FROM ${tables.accounts}),
-          EXISTS (SELECT 1 FROM ${tables.pet_shares})`);
+          EXISTS (SELECT full_access FROM ${tables.pet_shares})`);
         return json(res, 200, { ok: true });
       } catch {
         return json(res, 503, { ok: false });
@@ -222,17 +246,17 @@ async function route(req, res) {
     return json(res, 200, { name: session?.name ?? null, demo, google });
   }
   const shares = /^\/api\/pets\/([0-9a-f-]{36})\/shares(?:\/([0-9a-f-]{36}))?$/.exec(path);
-  if (shares && (shares[2] ? req.method === 'DELETE' : ['GET', 'POST'].includes(req.method))) {
+  if (shares && (shares[2] ? ['PUT', 'DELETE'].includes(req.method) : ['GET', 'POST'].includes(req.method))) {
     return sharePet(req, res, session, shares[1], shares[2]);
   }
   if (path === '/api/pets' && ['GET', 'POST'].includes(req.method)) {
     if (!session) throw fail(401, 'Войдите в личный кабинет.');
     if (req.method === 'GET') {
-      const pets = await query(`SELECT p.id, p.data, p.owner FROM ${tables.pets} p
+      const pets = await query(`SELECT p.id, p.data, p.owner, s.full_access FROM ${tables.pets} p
         LEFT JOIN ${tables.pet_shares} s ON s.pet_id = p.id AND s.member = $1
         WHERE p.owner = $1 OR s.member IS NOT NULL ORDER BY p.${petOrder} DESC`, session.owner);
-      return json(res, 200, pets.map(({ id, data, owner }) => ({
-        id, ...(typeof data === 'string' ? JSON.parse(data) : data), shared: owner !== session.owner,
+      return json(res, 200, pets.map(({ id, data, owner, full_access }) => ({
+        id, ...(typeof data === 'string' ? JSON.parse(data) : data), shared: owner !== session.owner, fullAccess: owner === session.owner || Boolean(full_access),
       })));
     }
     const pet = petData(await body(req));
@@ -246,12 +270,12 @@ async function route(req, res) {
     if (!session) throw fail(401, 'Войдите в личный кабинет.');
     const [, id] = match;
     if (req.method === 'DELETE') {
-      const [removed] = await query(`DELETE FROM ${tables.pets} WHERE id = $1 AND owner = $2 RETURNING id`, id, session.owner);
+      const [removed] = await query(`DELETE FROM ${tables.pets} AS p WHERE p.id = $1 AND ${fullPetAccess('$2')} RETURNING id`, id, session.owner);
       if (!removed) throw fail(404, 'Карточка не найдена.');
       return res.writeHead(204).end();
     }
     const pet = petData(await body(req));
-    const [updated] = await query(`UPDATE ${tables.pets} SET data = $1 WHERE id = $2 AND owner = $3 RETURNING id`, JSON.stringify(pet), id, session.owner);
+    const [updated] = await query(`UPDATE ${tables.pets} AS p SET data = $1 WHERE p.id = $2 AND ${fullPetAccess('$3')} RETURNING id`, JSON.stringify(pet), id, session.owner);
     if (!updated) throw fail(404, 'Карточка не найдена.');
     return json(res, 200, { id, ...pet });
   }
