@@ -106,11 +106,11 @@ async function googleLogin(res, url, cookies) {
     await query(`DELETE FROM ${tables.oauth} WHERE expires <= $1`, now);
     await query(`INSERT INTO ${tables.oauth} (state, verifier, expires) VALUES ($1, $2, $3)`, hash(state), verifier, now + 600_000);
     res.setHeader('Set-Cookie', cookie('oauth_state', state, 600));
-    const query = new URLSearchParams({
+    const authorizationParams = new URLSearchParams({
       client_id: clientId, redirect_uri: redirectUri, response_type: 'code', scope: 'openid profile',
       state, code_challenge_method: 'S256', code_challenge: hash(verifier),
     });
-    return redirect(res, 'https://accounts.google.com/o/oauth2/v2/auth?' + query);
+    return redirect(res, 'https://accounts.google.com/o/oauth2/v2/auth?' + authorizationParams);
   }
 
   res.setHeader('Set-Cookie', cookie('oauth_state', '', 0));

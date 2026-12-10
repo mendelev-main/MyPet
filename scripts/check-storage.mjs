@@ -16,6 +16,7 @@ const server = spawn(process.execPath, ['server.mjs'], {
   env: {
     ...process.env, HOST: '127.0.0.1', PORT: port, APP_ORIGIN: origin,
     NODE_ENV: 'test', DATA_DIR: dataDir, DATABASE_URL: database, DEMO_ENABLED: 'true',
+    GOOGLE_CLIENT_ID: 'test-oauth-client', GOOGLE_CLIENT_SECRET: 'test-oauth-secret',
   },
   stdio: ['ignore', 'ignore', 'inherit'],
 });
@@ -48,6 +49,21 @@ try {
   }
   assert.ok(ready, 'The fixture server must pass its storage health check');
   assert.equal((await call('/api/pets')).status, 401);
+
+  const oauth = await call('/auth/google');
+  assert.equal(oauth.status, 303);
+  const authorization = new URL(oauth.headers.get('location'));
+  assert.equal(authorization.origin, 'https://accounts.google.com');
+  assert.equal(authorization.searchParams.get('redirect_uri'), origin + '/auth/google/callback');
+  assert.equal(authorization.searchParams.get('code_challenge_method'), 'S256');
+  const oauthState = authorization.searchParams.get('state');
+  assert.ok(oauthState);
+  const oauthCookie = oauth.headers.getSetCookie()[0].split(';')[0];
+  assert.equal(oauthCookie, 'oauth_state=' + oauthState);
+  const declined = await call('/auth/google/callback?state=' + oauthState + '&error=access_denied', 'GET', oauthCookie);
+  assert.equal(declined.status, 303);
+  assert.equal(declined.headers.get('location'), '/?login=failed');
+
 
   const first = await login();
   const second = await login();
