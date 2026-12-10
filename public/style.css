@@ -10,6 +10,7 @@
   --paper: #fff;
   --line: #c6d9ec;
   --card-radius: 28px;
+  --capsule-radius: 999px;
   --field-radius: 14px;
 }
 * { box-sizing: border-box; }
@@ -131,7 +132,12 @@ button:disabled { opacity: .65; cursor: wait; }
   list-style: none; padding: 0; margin: 24px 0 0; display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 24px;
 }
-.card { position: relative; background: var(--paper); border: 1px solid var(--line); border-radius: var(--card-radius); overflow: hidden; }
+.card {
+  position: relative; display: flex; flex-direction: column; min-width: 0;
+  padding: 10px; text-align: center; overflow: hidden;
+  border: 1px solid #d5e6f4; border-radius: 22px;
+  background: linear-gradient(155deg, #e1f1ff, #f9fcff 75%);
+}
 .card-photo {
   position: relative; display: grid; place-items: center; aspect-ratio: 4 / 3; overflow: hidden;
   border-radius: calc(var(--card-radius) - 8px); background: var(--sky);
@@ -140,7 +146,17 @@ button:disabled { opacity: .65; cursor: wait; }
 :is(.card-photo img, #preview) {
   position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover;
 }
-.card .card-photo { border-radius: 0; }
+.card .card-photo { flex: none; border: 2px solid #fff; border-radius: 15px; }
+.card .card-photo .paw { font-size: clamp(36px, 10vw, 64px); }
+.card .card-body { display: flex; flex: 1; flex-direction: column; padding: 10px 0 0; }
+.card .card-body h3 { font-size: clamp(18px, 5vw, 28px); }
+.card .card-open { margin-inline: auto; text-align: center; }
+.card .card-body p { font-size: 13px; margin: 4px 0 8px; }
+.card .pet-stats { gap: 5px; margin: auto 0 0; }
+.card .pet-stat { padding: 5px 3px; border: 1px solid #dbeaf6; border-radius: var(--capsule-radius); background: var(--paper); }
+.card .pet-stat dt { font-size: 11px; }
+.card .pet-stat dd { font-size: clamp(12px, 3.25vw, 16px); }
+.card .shared-label { margin-top: 4px; font-size: 11px; }
 .card-photo:has(img), .photo-picker:has(img:not([hidden])) { background: var(--paper); }
 .card-photo .paw { font-size: 76px; color: #548bc2; }
 .card-body { padding: 16px; overflow-wrap: anywhere; }
@@ -155,7 +171,7 @@ button:disabled { opacity: .65; cursor: wait; }
 .card:hover { border-color: #7baedb; }
 .card-open { display: block; font: inherit; letter-spacing: inherit; overflow-wrap: anywhere; min-height: 0; padding: 0; border: 0; text-align: left; background: transparent; }
 .card-open:hover { box-shadow: none; }
-.card-open::after { content: ''; position: absolute; inset: 0; border-radius: var(--card-radius); }
+.card-open::after { content: ''; position: absolute; inset: 0; border-radius: 18px; }
 .card-open:focus-visible { outline: none; }
 .card-open:focus-visible::after { outline: 3px solid var(--blue); outline-offset: -3px; }
 :is(#pet-detail, #crop-dialog) {
@@ -213,7 +229,9 @@ input, textarea, select {
 .error:empty { margin: 0 0 14px; }
 @media (max-width: 650px) {
   .shell { width: calc(100% - 36px); }
-  #pets { grid-template-columns: 1fr; gap: 16px; margin-top: 16px; }
+  #pets { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 16px; }
+  .card { padding: 7px; border-radius: 18px; }
+  .card .card-photo { border-radius: 12px; }
   .signed-in main { padding-inline: 18px; }
   .card-body { padding: 14px 12px; }
   #editor {
@@ -230,9 +248,9 @@ input, textarea, select {
   width: min(calc(100% - 32px), 418px); margin: 0 auto max(14px, env(safe-area-inset-bottom));
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 5px;
   background: linear-gradient(150deg, #ffffffed, #eaf5ffe8);
-  border: 1px solid #fff; border-radius: 28px; box-shadow: 0 7px 30px #1c4f8033;
+  border: 1px solid #fff; border-radius: var(--capsule-radius); box-shadow: 0 7px 30px #1c4f8033;
 }
-.tabs button { touch-action: manipulation; display:grid; gap:3px; justify-items:center; align-content:center; min-height:56px; padding:4px 2px; background:transparent; color:var(--muted); border:0; border-radius:23px; font-size:11px; font-weight:650; }
+.tabs button { touch-action: manipulation; display:grid; gap:3px; justify-items:center; align-content:center; min-height:56px; padding:4px 2px; background:transparent; color:var(--muted); border:0; border-radius:var(--capsule-radius); font-size:11px; font-weight:650; }
 .tabs button[aria-current="page"] { color:#1359a4; background:#d8ecff; }
 .calendar { width: min(100%, 460px); margin: 14px auto 0; padding:14px; border:1px solid var(--line); border-radius:26px; background:#fff; }
 .month-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:12px; }
