@@ -102,6 +102,22 @@ function openDetail(pet) {
   detail.showModal();
 }
 
+// Older Safari versions dispatch backdrop taps to the dialog itself.
+if (!('closedBy' in detail)) {
+  const isBackdrop = (event) => {
+    if (event.target !== detail) return false;
+    const { left, right, top, bottom } = detail.getBoundingClientRect();
+    return event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom;
+  };
+  let startedOutside = false;
+  detail.addEventListener('pointerdown', (event) => { startedOutside = isBackdrop(event); });
+  detail.addEventListener('pointercancel', () => { startedOutside = false; });
+  detail.addEventListener('click', (event) => {
+    if (startedOutside && isBackdrop(event)) detail.close();
+    startedOutside = false;
+  });
+}
+
 $('detail-close').onclick = () => detail.close();
 $('detail-edit').onclick = () => { detail.close(); openEditor(selectedPet); };
 $('detail-share').onclick = () => { detail.close(); openSharing(selectedPet); };
@@ -398,6 +414,7 @@ $('delete-form').onsubmit = async (event) => {
   }
 };
 
+const workspace = document.querySelector('main');
 const tabs = Array.from($('workspace-tabs').querySelectorAll('[data-view]'));
 function switchView(view) {
   for (const tab of tabs) {
@@ -406,7 +423,7 @@ function switchView(view) {
     if (selected) tab.setAttribute('aria-current', 'page');
     else tab.removeAttribute('aria-current');
   }
-  window.scrollTo(0, 0);
+  workspace.scrollTop = 0;
 }
 for (const tab of tabs) tab.onclick = () => switchView(tab.dataset.view);
 

@@ -39,7 +39,14 @@ header { position: sticky; top: 0; z-index: 1; padding-block: 14px 0; }
   color: var(--blue); background: #e2f1ff; border: 1px solid #d5e8fb; border-radius: 15px;
 }
 main { padding-block: clamp(24px, 5vw, 54px) 60px; }
-.signed-in main { padding-block: 22px calc(108px + env(safe-area-inset-bottom)); }
+body.signed-in {
+  display: grid; grid-template-rows: minmax(0, 1fr) auto;
+  height: 100dvh; min-height: 0; overflow: hidden;
+}
+.signed-in main {
+  width: 100%; padding: 22px max(24px, (100% - 1120px) / 2) 12px;
+  overflow-y: auto; overscroll-behavior-y: contain;
+}
 .album-cover {
   isolation: isolate; position: relative; overflow: hidden;
   display: flex; align-items: center; min-height: 90px; padding: 18px 20px;
@@ -124,12 +131,17 @@ button:disabled { opacity: .65; cursor: wait; }
   list-style: none; padding: 0; margin: 24px 0 0; display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 24px;
 }
-.card { position: relative; background: var(--paper); border: 1px solid var(--line); border-radius: var(--card-radius); padding: 8px; overflow: hidden; }
+.card { position: relative; background: var(--paper); border: 1px solid var(--line); border-radius: var(--card-radius); overflow: hidden; }
 .card-photo {
-  display: grid; place-items: center; aspect-ratio: 4 / 3; overflow: hidden;
+  position: relative; display: grid; place-items: center; aspect-ratio: 4 / 3; overflow: hidden;
   border-radius: calc(var(--card-radius) - 8px); background: var(--sky);
 }
-.card-photo img { display: block; width: 100%; height: 100%; min-height: 0; object-fit: cover; }
+/* Let the frame size the image, including older uploads with different proportions. */
+:is(.card-photo img, #preview) {
+  position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover;
+}
+.card .card-photo { border-radius: 0; }
+.card-photo:has(img), .photo-picker:has(img:not([hidden])) { background: var(--paper); }
 .card-photo .paw { font-size: 76px; color: #548bc2; }
 .card-body { padding: 16px; overflow-wrap: anywhere; }
 .card-body h3 { font-size: clamp(30px, 7vw, 36px); }
@@ -146,6 +158,11 @@ button:disabled { opacity: .65; cursor: wait; }
 .card-open::after { content: ''; position: absolute; inset: 0; border-radius: var(--card-radius); }
 .card-open:focus-visible { outline: none; }
 .card-open:focus-visible::after { outline: 3px solid var(--blue); outline-offset: -3px; }
+#pet-detail {
+  position: fixed; inset: 0; margin: auto;
+  width: min(600px, 100% - 32px); height: fit-content; max-height: calc(100dvh - 32px);
+  overflow-y: auto; overscroll-behavior-y: contain;
+}
 #detail-photo { margin-top: 14px; }
 .action-list { display: grid; gap: 8px; margin-top: 14px; }
 .action-list button { width: 100%; min-height: 46px; justify-content: flex-start; border-radius: 15px; }
@@ -183,7 +200,6 @@ input, textarea, select {
   padding: 0; border: 1px solid var(--line); border-radius: 19px;
   overflow: hidden; background: var(--sky);
 }
-#preview { display: block; width: 100%; height: 100%; min-height: 0; object-fit: cover; }
 .photo-picker .paw { font-size: 49px; color: #548bc2; }
 .date-field { min-width: 0; }
 .field-hint { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
@@ -198,7 +214,8 @@ input, textarea, select {
 @media (max-width: 650px) {
   .shell { width: calc(100% - 36px); }
   #pets { grid-template-columns: 1fr; gap: 16px; margin-top: 16px; }
-  :is(#pet-detail, #crop-dialog) {
+  .signed-in main { padding-inline: 18px; }
+  #crop-dialog {
     width: 100%; max-height: calc(100dvh - 12px); margin: auto 0 0;
     border-radius: 26px 26px 0 0; padding-bottom: max(16px, env(safe-area-inset-bottom));
   }
@@ -213,8 +230,13 @@ input, textarea, select {
   .editor-footer { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
   .editor-footer .actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 }
-.tabs { position:fixed; z-index:2; left:50%; bottom:max(14px,env(safe-area-inset-bottom)); transform:translateX(-50%); width:min(calc(100% - 32px),418px); display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; padding:5px; background:#f7fbffe8; border:1px solid #fff; border-radius:28px; backdrop-filter:blur(20px) saturate(1.35); box-shadow:0 7px 30px #1c4f8033; }
-.tabs button { display:grid; gap:3px; justify-items:center; align-content:center; min-height:56px; padding:4px 2px; background:transparent; color:var(--muted); border:0; border-radius:23px; font-size:11px; font-weight:650; }
+.tabs {
+  width: min(calc(100% - 32px), 418px); margin: 0 auto max(14px, env(safe-area-inset-bottom));
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 5px;
+  background: linear-gradient(150deg, #ffffffed, #eaf5ffe8);
+  border: 1px solid #fff; border-radius: 28px; box-shadow: 0 7px 30px #1c4f8033;
+}
+.tabs button { touch-action: manipulation; display:grid; gap:3px; justify-items:center; align-content:center; min-height:56px; padding:4px 2px; background:transparent; color:var(--muted); border:0; border-radius:23px; font-size:11px; font-weight:650; }
 .tabs button[aria-current="page"] { color:#1359a4; background:#d8ecff; }
 .calendar { width: min(100%, 460px); margin: 14px auto 0; padding:14px; border:1px solid var(--line); border-radius:26px; background:#fff; }
 .month-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:12px; }
@@ -225,7 +247,7 @@ input, textarea, select {
 .days button { min-height:36px; aspect-ratio:1; padding:0; border:1px solid transparent; border-radius:50%; background:transparent; font-size:14px; }
 .days button[aria-current="date"] { border-color:#96bee5; color:var(--blue); font-weight:750; }
 .days button[aria-pressed="true"] { background:var(--blue); color:white; }
-#profile-view { display: flex; flex-direction: column; min-height: calc(100dvh - 130px - env(safe-area-inset-bottom)); }
+#profile-view { display: flex; flex-direction: column; min-height: 100%; }
 .profile-card {
   display: flex; align-items: center; gap: 13px; margin: 14px 0; padding: 15px;
   overflow-wrap: anywhere; border: 1px solid var(--line); border-radius: 22px; background: var(--paper);
