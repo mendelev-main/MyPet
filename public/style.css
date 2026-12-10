@@ -158,7 +158,6 @@ button:disabled { opacity: .65; cursor: wait; }
 .card .pet-stat { padding: 5px 3px; border: 1px solid #dbeaf6; border-radius: var(--capsule-radius); background: var(--paper); }
 .card .pet-stat dt { font-size: 11px; }
 .card .pet-stat dd { font-size: clamp(12px, 3.25vw, 16px); }
-.card .shared-label { margin-top: 4px; font-size: 11px; }
 .card-photo:has(img), .photo-picker:has(img:not([hidden])) { background: var(--paper); }
 .card-photo .paw { font-size: 76px; color: #548bc2; }
 .card-body { padding: 16px; overflow-wrap: anywhere; }
@@ -181,9 +180,17 @@ button:disabled { opacity: .65; cursor: wait; }
   width: min(600px, 100% - 32px); height: fit-content; max-height: calc(100dvh - 32px);
   overflow-y: auto; overscroll-behavior-y: contain;
 }
-#detail-photo { margin-top: 14px; }
+.detail-head { justify-content: flex-start; gap: 12px; }
+.detail-head h2 { flex: 1; min-width: 0; }
+#detail-photo { width: clamp(62px, 18vw, 88px); flex: none; border-radius: 17px; }
+#detail-photo .paw { font-size: 32px; }
+#detail-info .card-body {
+  margin-top: 14px; padding: 10px 14px; border-radius: 26px; background: #f2f8fe;
+}
+#detail-info .pet-stats { margin: 8px 0; }
+#detail-info .pet-stat { border-radius: var(--capsule-radius); padding-inline: 14px; background: var(--paper); }
 .action-list { display: grid; gap: 8px; margin-top: 14px; }
-.action-list button { width: 100%; min-height: 46px; justify-content: flex-start; border-radius: 15px; }
+.action-list button { width: 100%; min-height: 46px; justify-content: flex-start; border-radius: var(--capsule-radius); }
 
 #empty { margin-top: 24px; padding: 10px 20px; background: #fff; border: 1px dashed var(--line); border-radius: 20px; }
 dialog {
@@ -296,9 +303,6 @@ input, textarea, select {
   .masthead, .tabs { background: var(--paper); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 
-.shared-label {
-  display: inline-block; margin-top: 8px; color: var(--blue); font-size: 13px; font-weight: 650;
-}
 .share-pet-name { color: var(--muted); font-weight: 650; overflow-wrap: anywhere; }
 #share-form {
   display: grid; gap: 12px; padding: 15px; border-radius: 18px; background: #eaf5ff;

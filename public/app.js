@@ -119,7 +119,6 @@ function petPicture(pet) {
 
 function petInfo(pet) {
   const content = element('div', '', 'card-body');
-  if (pet.shared) content.append(element('span', 'Общий питомец', 'shared-label'));
   const stats = element('dl', '', 'pet-stats');
   appendStat(stats, 'Возраст', pet.birthday ? formatAge(pet.birthday, new Date()) : 'Не указан');
   appendStat(stats, 'Вес', pet.weight == null ? 'Не указан' : weightFormat.format(pet.weight) + ' кг');

@@ -119,8 +119,11 @@
     <button type="button" data-view="profile-view"><svg class="nav-icon" aria-hidden="true"><use href="#person-icon"></use></svg>Профиль</button>
   </nav>
   <dialog id="pet-detail" closedby="any" aria-labelledby="pet-detail-title">
-    <div class="dialog-head"><h2 id="pet-detail-title"></h2><button type="button" class="close" id="detail-close" aria-label="Закрыть" autofocus>×</button></div>
-    <div id="detail-photo" class="card-photo"></div>
+    <div class="dialog-head detail-head">
+      <div id="detail-photo" class="card-photo"></div>
+      <h2 id="pet-detail-title"></h2>
+      <button type="button" class="close" id="detail-close" aria-label="Закрыть" autofocus>×</button>
+    </div>
     <div id="detail-info"></div>
     <div id="detail-actions" class="action-list">
       <button type="button" class="secondary" id="detail-edit"><svg class="nav-icon" aria-hidden="true"><use href="#edit-icon"></use></svg>Редактировать</button>
