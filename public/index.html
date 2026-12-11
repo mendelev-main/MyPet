@@ -102,13 +102,13 @@
       </div>
     </section>
     <section id="cabinet" class="workspace-view" aria-labelledby="pets-title" hidden>
-      <h1 id="pets-title">Мои питомцы</h1>
+      <h1 id="pets-title">Мои питомцы<svg class="paw workspace-heading-icon" viewBox="0 0 66 66" aria-hidden="true"><use href="#paw-shape"></use></svg></h1>
       <button class="primary" id="add"><svg class="paw" viewBox="0 0 66 66" aria-hidden="true"><use href="#paw-shape"></use></svg>Добавить питомца</button>
       <div id="empty" hidden><p>Здесь появятся ваши питомцы.</p></div>
       <ul id="pets"></ul>
     </section>
     <section id="calendar-view" class="workspace-view" aria-labelledby="calendar-title" hidden>
-      <h1 id="calendar-title">Календарь</h1>
+      <h1 id="calendar-title">Календарь<svg class="nav-icon workspace-heading-icon" aria-hidden="true"><use href="#calendar-icon"></use></svg></h1>
       <div class="calendar">
       <div class="month-head"><button class="round" id="calendar-prev" aria-label="Предыдущий месяц">‹</button><h2 id="month" aria-live="polite"></h2><button class="round" id="calendar-next" aria-label="Следующий месяц">›</button></div>
       <div class="week" aria-hidden="true"><span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Вс</span></div>
@@ -117,7 +117,7 @@
 
     </section>
     <section id="profile-view" class="workspace-view" aria-labelledby="profile-title" hidden>
-      <h1 id="profile-title">Профиль</h1>
+      <h1 id="profile-title">Профиль<svg class="nav-icon workspace-heading-icon" aria-hidden="true"><use href="#person-icon"></use></svg></h1>
       <div class="profile-card"><svg class="nav-icon" aria-hidden="true"><use href="#person-icon"></use></svg><span id="username"></span></div>
       <form method="post" action="/auth/logout" id="logout"><button class="danger">Выйти из аккаунта</button></form>
     </section>

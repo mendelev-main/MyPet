@@ -54,6 +54,7 @@ body.signed-in {
   scroll-padding-bottom: calc(94px + env(safe-area-inset-bottom));
 }
 .workspace-view > h1 {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
   margin: 0 0 16px;
   font-size: clamp(29px, 8vw, 42px);
   letter-spacing: -.045em;
@@ -61,6 +62,9 @@ body.signed-in {
 .icon-library { position: absolute; overflow: hidden; }
 .paw { display: block; width: 1em; height: 1em; font-size: 24px; }
 .nav-icon { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.workspace-view .workspace-heading-icon {
+  flex: none; width: clamp(32px, 10vw, 46px); height: clamp(32px, 10vw, 46px); color: #387ab9;
+}
 .nav-icon .icon-tint { fill: currentColor; fill-opacity: .12; }
 h1, h2, h3 { line-height: 1.06; margin: 0; letter-spacing: -.045em; overflow-wrap: anywhere; }
 h1 { font-size: clamp(38px, 6.8vw, 82px); font-weight: 760; }
