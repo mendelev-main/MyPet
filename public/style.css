@@ -524,3 +524,13 @@ input, textarea, select {
 }
 .agenda-controls input:focus-visible + .agenda-checkmark { outline: 3px solid var(--blue); outline-offset: 2px; }
 .agenda-controls input:disabled + .agenda-checkmark { opacity: .65; }
+
+.share-results { display: grid; gap: 6px; list-style: none; padding: 0; margin: 10px 0 0; }
+.share-results:empty { display: none; }
+.share-result {
+  width: 100%; justify-content: space-between; padding: 9px 12px;
+  border-radius: 17px; text-align: left; background: #f5faff;
+}
+.share-result-action { flex: none; font-size: 13px; color: var(--blue); }
+.share-identity { min-width: 0; display: grid; gap: 3px; overflow-wrap: anywhere; }
+.share-identity small { color: var(--muted); font-weight: 500; font-size: 12px; }

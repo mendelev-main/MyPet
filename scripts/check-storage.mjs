@@ -37,7 +37,7 @@ if (process.env.GITHUB_ACTIONS === 'true' && database) {
 const dataDir = await mkdtemp(join(tmpdir(), 'mypet-test-'));
 const { publicKey, privateKey } = await generateKeyPair('RS256', { extractable: true });
 const jwk = { ...await exportJWK(publicKey), kid: 'test-key', alg: 'RS256' };
-const fakeToken = (audience) => new SignJWT({ name: 'Telegram fixture' })
+const fakeToken = (audience) => new SignJWT({ name: 'Telegram fixture', preferred_username: 'mypet_test_fixture' })
   .setProtectedHeader({ alg: 'RS256', kid: 'test-key' })
   .setIssuer('https://oauth.telegram.org').setAudience(audience).setSubject('fixture-telegram-user')
   .setIssuedAt().setExpirationTime('5 minutes').sign(privateKey);
@@ -102,7 +102,7 @@ async function withGoogleFixtures(check) {
   try {
     await postgres?.connect();
     for (const { owner, email, token } of accounts) {
-      await insert(`INSERT INTO ${schema}accounts (owner, email) VALUES ($1, $2)`, [owner, email]);
+      await insert(`INSERT INTO ${schema}accounts (owner, email, directory_id, display_name, name_key) VALUES ($1, $2, $3, $4, $5)`, [owner, email, randomUUID(), 'Имя ' + email, ('Имя ' + email).toLowerCase()]);
       await insert(`INSERT INTO ${schema}sessions (token, owner, name, expires) VALUES ($1, $2, $3, $4)`,
         [createHash('sha256').update(token).digest('base64url'), owner, email, Date.now() + 60_000]);
     }
@@ -202,6 +202,24 @@ try {
     assert.equal(created.status, 201);
     const path = '/api/pets/' + (await created.json()).id;
     const sharePath = path + '/shares';
+    const searchPath = path + '/share-accounts?q=';
+    assert.equal((await call(searchPath + encodeURIComponent('@mypet_test_fixture'), 'GET', viewerCookie)).status, 404);
+    const results = await (await call(searchPath + encodeURIComponent('https://t.me/mypet_test_fixture'), 'GET', ownerCookie)).json();
+    assert.equal(results.length, 1);
+    assert.deepEqual(Object.keys(results[0]).sort(), ['id', 'name', 'provider', 'username']);
+    assert.equal(results[0].username, 'mypet_test_fixture');
+    const nameResults = await (await call(searchPath + encodeURIComponent('ИМЯ viewer'), 'GET', ownerCookie)).json();
+    assert.equal(nameResults.length, 1);
+    assert.equal(nameResults[0].provider, 'Google');
+    assert.equal((await call(sharePath, 'POST', ownerCookie, { recipientId: results[0].id })).status, 204);
+    const telegramShare = (await (await call(sharePath, 'GET', ownerCookie)).json())[0];
+    assert.equal(telegramShare.fullAccess, false);
+    assert.equal(telegramShare.username, 'mypet_test_fixture');
+    assert.equal(telegramShare.email, '');
+    assert.equal((await (await call('/api/pets', 'GET', telegramSession)).json()).length, 1);
+    assert.deepEqual(await (await call(searchPath + encodeURIComponent('@mypet_test_fixture'), 'GET', ownerCookie)).json(), []);
+    assert.equal((await call(sharePath + '/' + telegramShare.id, 'PUT', ownerCookie, { fullAccess: true })).status, 204);
+    assert.equal((await call(sharePath + '/' + telegramShare.id, 'DELETE', ownerCookie)).status, 204);
     assert.equal((await call(sharePath, 'GET', viewerCookie)).status, 404);
     assert.equal((await call(sharePath, 'POST', viewerCookie, { email: owner.email })).status, 404);
     assert.equal((await call(sharePath, 'POST', ownerCookie, { email: 'absent@example.test' })).status, 404);

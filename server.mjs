@@ -129,7 +129,7 @@ async function telegramIdentity(token, clientId) {
     algorithms: ['RS256'], issuer: telegramIssuer, audience: clientId,
     requiredClaims: ['sub', 'iat', 'exp'], maxTokenAge: '1 hour', clockTolerance: '10 seconds',
   });
-  return { sub: payload.sub, name: payload.name || payload.preferred_username, email: null };
+  return { sub: payload.sub, name: payload.name || payload.preferred_username, email: null, username: normalizeTelegramUsername(payload.preferred_username) };
 }
 
 async function oauthLogin(res, url, cookies, id) {
@@ -177,9 +177,12 @@ async function oauthLogin(res, url, cookies, id) {
     const identity = await (id === 'google' ? googleIdentity(token) : telegramIdentity(token, provider.clientId));
     if (typeof identity?.sub !== 'string' || !identity.sub || identity.sub.length > 255) return redirect(res, failurePath);
     const owner = id + ':' + identity.sub;
-    await query(`INSERT INTO ${tables.accounts} (owner, email) VALUES ($1, $2)
-      ON CONFLICT (owner) DO UPDATE SET email = excluded.email`, owner, identity.email);
-    const name = typeof identity.name === 'string' ? identity.name.trim().slice(0, 100) : '';
+    const name = (typeof identity.name === 'string' ? identity.name.trim().slice(0, 100) : '') || 'Пользователь ' + providerName;
+    await query(`INSERT INTO ${tables.accounts} (owner, email, directory_id, display_name, name_key, telegram_username)
+      VALUES ($1, $2, $3, $4, $5, $6)
+      ON CONFLICT (owner) DO UPDATE SET email = excluded.email, display_name = excluded.display_name,
+        name_key = excluded.name_key, telegram_username = excluded.telegram_username`,
+    owner, identity.email, randomUUID(), name, name.toLowerCase(), identity.username ?? null);
     return await startSession(res, cookies, owner, name || 'Пользователь ' + providerName);
   } catch {
     return redirect(res, failurePath);
@@ -202,14 +205,48 @@ function sharePermission(value) {
   return Number(value);
 }
 
+function normalizeTelegramUsername(value) {
+  if (typeof value !== 'string') return null;
+  const username = value.trim().replace(/^(?:https:\/\/)?t\.me\//i, '').replace(/^@/, '').replace(/\/$/, '').toLowerCase();
+  return /^[a-z0-9_]{3,32}$/.test(username) ? username : null;
+}
+
+function accountCard(account) {
+  const provider = account.owner.startsWith('telegram:') ? 'Telegram' : 'Google';
+  return { name: account.display_name || 'Пользователь ' + provider, provider, username: account.telegram_username };
+}
+
+async function searchShareAccounts(res, session, petId, raw) {
+  if (!session) throw fail(401, 'Войдите в личный кабинет.');
+  const input = (raw || '').trim().toLowerCase();
+  if (input.length < 3 || input.length > 254) throw fail(400, 'Введите от 3 до 254 символов для поиска.');
+  const [allowed] = await query(`SELECT p.id FROM ${tables.pets} p WHERE p.id = $1 AND ${fullPetAccess('$2')}
+    AND EXISTS (SELECT 1 FROM ${tables.accounts} actor WHERE actor.owner = $2)`, petId, session.owner);
+  if (!allowed) throw fail(404, 'Карточка не найдена.');
+  const email = normalizeEmail(input);
+  const handle = normalizeTelegramUsername(input);
+  const exact = Boolean(email || input.startsWith('@') || /^(https:\/\/)?t\.me\//.test(input));
+  const prefix = exact ? null : input.replace(/[!%_]/g, '!$&') + '%';
+  const matches = await query(`SELECT a.owner, a.directory_id, a.display_name, a.telegram_username
+    FROM ${tables.accounts} a JOIN ${tables.pets} p ON p.id = $1
+    WHERE a.owner <> $2 AND a.owner <> p.owner AND a.directory_id IS NOT NULL AND ${fullPetAccess('$2')}
+      AND NOT EXISTS (SELECT 1 FROM ${tables.pet_shares} s WHERE s.pet_id = p.id AND s.member = a.owner)
+      AND (a.email = $3 OR a.telegram_username = $4 OR a.name_key LIKE $5 ESCAPE '!')
+    ORDER BY a.name_key, a.directory_id LIMIT 8`, petId, session.owner, email, handle, prefix);
+  return json(res, 200, matches.map(account => ({ id: account.directory_id, ...accountCard(account) })));
+}
+
 async function sharePet(req, res, session, petId, shareId) {
   if (!session) throw fail(401, 'Войдите в личный кабинет.');
   const [pet] = await query(`SELECT p.owner FROM ${tables.pets} p WHERE p.id = $1 AND ${fullPetAccess('$2')}`, petId, session.owner);
   if (!pet) throw fail(404, 'Карточка не найдена.');
   if (req.method === 'GET') {
-    const shares = await query(`SELECT id, shared_email AS email, full_access FROM ${tables.pet_shares}
-      WHERE pet_id = $1 AND member <> $2 ORDER BY shared_email`, petId, session.owner);
-    return json(res, 200, shares.map(({ id, email, full_access }) => ({ id, email, fullAccess: Boolean(full_access) })));
+    const shares = await query(`SELECT s.id, s.shared_email, s.full_access, a.owner, a.display_name, a.telegram_username
+      FROM ${tables.pet_shares} s JOIN ${tables.accounts} a ON a.owner = s.member
+      WHERE s.pet_id = $1 AND s.member <> $2 ORDER BY a.name_key, s.shared_email`, petId, session.owner);
+    return json(res, 200, shares.map(account => ({
+      id: account.id, ...accountCard(account), email: account.shared_email, fullAccess: Boolean(account.full_access),
+    })));
   }
 
   if (shareId) {
@@ -228,20 +265,27 @@ async function sharePet(req, res, session, petId, shareId) {
   }
 
   const [account] = await query(`SELECT email FROM ${tables.accounts} WHERE owner = $1`, session.owner);
-  if (!account?.email) throw fail(403, 'Войдите заново через Google, чтобы подтвердить свой email.');
+  if (!account) throw fail(403, 'Войдите через Google или Telegram, чтобы поделиться питомцем.');
   const input = await body(req);
-  const email = normalizeEmail(input?.email);
   const mode = sharePermission(input?.fullAccess ?? false);
-  if (!email) throw fail(400, 'Введите корректный email.');
-  if (email === account.email) throw fail(400, 'У вас уже есть доступ к этому питомцу.');
-  const matches = await query(`SELECT owner FROM ${tables.accounts} WHERE email = $1 LIMIT 2`, email);
-  if (matches.length !== 1) {
-    throw fail(404, 'Не удалось добавить пользователя. Проверьте адрес и попросите его войти в My Pet через Google.');
+  let matches;
+  let sharedEmail = '';
+  if (typeof input?.recipientId === 'string' && /^[0-9a-f-]{32,36}$/.test(input.recipientId)) {
+    matches = await query(`SELECT owner, email FROM ${tables.accounts} WHERE directory_id = $1`, input.recipientId);
+  } else {
+    const email = normalizeEmail(input?.email);
+    if (!email) throw fail(400, 'Выберите аккаунт пользователя.');
+    sharedEmail = email;
+    matches = await query(`SELECT owner, email FROM ${tables.accounts} WHERE email = $1 LIMIT 2`, email);
   }
-  if (matches[0].owner === pet.owner) throw fail(400, 'У создателя уже есть полный доступ.');
+  if (matches.length !== 1) throw fail(404, 'Аккаунт не найден. Попросите получателя войти в My Pet.');
+  const recipient = matches[0];
+  if (recipient.owner === pet.owner || recipient.owner === session.owner) {
+    throw fail(400, 'У этого пользователя уже есть доступ к питомцу.');
+  }
   await query(`INSERT INTO ${tables.pet_shares} (id, pet_id, member, shared_email, full_access)
     SELECT $1, p.id, $2, $3, $6 FROM ${tables.pets} p WHERE p.id = $4 AND ${fullPetAccess('$5')}
-    ON CONFLICT (pet_id, member) DO NOTHING`, randomUUID(), matches[0].owner, email, petId, session.owner, mode);
+    ON CONFLICT (pet_id, member) DO NOTHING`, randomUUID(), recipient.owner, sharedEmail, petId, session.owner, mode);
   return res.writeHead(204).end();
 }
 
@@ -366,7 +410,7 @@ async function route(req, res) {
           EXISTS (SELECT 1 FROM ${tables.pets}),
           EXISTS (SELECT 1 FROM ${tables.sessions}),
           EXISTS (SELECT 1 FROM ${tables.oauth}),
-          EXISTS (SELECT 1 FROM ${tables.accounts}),
+          EXISTS (SELECT directory_id FROM ${tables.accounts}),
           EXISTS (SELECT full_access FROM ${tables.pet_shares})`);
         return json(res, 200, { ok: true });
       } catch {
@@ -393,6 +437,8 @@ async function route(req, res) {
   if (req.method === 'GET' && path === '/api/session') {
     return json(res, 200, { name: session?.name ?? null, demo, google, telegram });
   }
+  const accountSearch = /^\/api\/pets\/([0-9a-f-]{36})\/share-accounts$/.exec(path);
+  if (accountSearch && req.method === 'GET') return searchShareAccounts(res, session, accountSearch[1], url.searchParams.get('q'));
   const shares = /^\/api\/pets\/([0-9a-f-]{36})\/shares(?:\/([0-9a-f-]{36}))?$/.exec(path);
   if (shares && (shares[2] ? ['PUT', 'DELETE'].includes(req.method) : ['GET', 'POST'].includes(req.method))) {
     return sharePet(req, res, session, shares[1], shares[2]);

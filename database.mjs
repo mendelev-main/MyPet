@@ -69,6 +69,22 @@ export function openDatabase({ connection, dataDir, production, privateDocker })
     if (!db.prepare('PRAGMA table_info(pet_shares)').all().some(column => column.name === 'full_access')) {
       db.exec('ALTER TABLE pet_shares ADD COLUMN full_access INTEGER NOT NULL DEFAULT 0 CHECK (full_access IN (0, 1))');
     }
+    if (!db.prepare('PRAGMA table_info(accounts)').all().some(column => column.name === 'directory_id')) {
+      db.exec(`
+        ALTER TABLE accounts ADD COLUMN directory_id TEXT;
+        ALTER TABLE accounts ADD COLUMN display_name TEXT NOT NULL DEFAULT '';
+        ALTER TABLE accounts ADD COLUMN name_key TEXT NOT NULL DEFAULT '';
+        ALTER TABLE accounts ADD COLUMN telegram_username TEXT;
+        UPDATE accounts SET directory_id = lower(hex(randomblob(16)));
+        CREATE UNIQUE INDEX accounts_directory_id ON accounts(directory_id);
+        CREATE INDEX accounts_name_key ON accounts(name_key);
+        CREATE INDEX accounts_telegram_username ON accounts(telegram_username);
+      `);
+      const update = db.prepare('UPDATE accounts SET display_name = ?, name_key = ? WHERE owner = ?');
+      for (const { owner, name } of db.prepare('SELECT owner, name FROM sessions ORDER BY expires, token').all()) {
+        update.run(name, name.trim().toLowerCase(), owner);
+      }
+    }
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');

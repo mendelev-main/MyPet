@@ -267,11 +267,10 @@
     </div>
     <p id="share-pet-name" class="share-pet-name"></p>
     <form id="share-form">
-      <label>Email пользователя <input id="share-email" type="email" placeholder="name@example.com" maxlength="254" inputmode="email" autocapitalize="off" required></label>
-      <label class="share-option"><input id="share-full-access" type="checkbox" aria-describedby="share-help"> Полный доступ</label>
-      <p class="field-hint" id="share-help">Укажите email пользователя My Pet. Полный доступ разрешает редактировать и удалять карточку, а также управлять доступом.</p>
-      <button class="primary" id="share-submit">Дать доступ</button>
+      <label>Имя, email или Telegram<input id="share-search" type="search" placeholder="Например, Анна или @username" maxlength="254" minlength="3" autocapitalize="off" autocomplete="off" required></label>
+      <button class="primary" id="share-submit">Найти</button>
     </form>
+    <ul class="share-results" id="share-results" aria-label="Найденные аккаунты"></ul>
     <p id="share-status" role="status"></p>
     <h3 id="share-list-title" hidden>Есть доступ</h3>
     <ul id="share-list" aria-labelledby="share-list-title"></ul>

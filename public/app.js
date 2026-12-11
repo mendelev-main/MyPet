@@ -497,25 +497,32 @@ function setShareStatus(message, error = false) {
 function setSharingBusy(busy) {
   shareBusy = busy;
   $('share-submit').disabled = busy;
-  $('share-close').disabled = $('share-full-access').disabled = $('share-email').disabled = busy;
-  for (const control of $('share-list').querySelectorAll('button, input')) control.disabled = busy;
+  $('share-close').disabled = $('share-search').disabled = busy;
+  for (const control of shareDialog.querySelectorAll('#share-list button, #share-list input, #share-results button')) control.disabled = busy;
+}
+
+function accountIdentity({ name, provider, username, email }) {
+  const identity = element('div', '', 'share-identity');
+  identity.append(element('strong', name), element('small', username ? 'Telegram · @' + username : [provider, email].filter(Boolean).join(' · ')));
+  return identity;
 }
 
 async function listShares(path) {
   const members = await request(path);
-  const items = members.map(({ id, email, fullAccess }) => {
+  const items = members.map((account) => {
+    const { id, name, fullAccess } = account;
     const row = element('li');
     const remove = element('button', 'Отозвать');
     remove.type = 'button';
     remove.disabled = shareBusy;
-    remove.setAttribute('aria-label', 'Отозвать доступ для ' + email);
+    remove.setAttribute('aria-label', 'Отозвать доступ для ' + name);
     remove.addEventListener('click', () => changeSharing(path, path + '/' + id, 'DELETE'));
     const mode = element('label', '', 'share-option');
     const toggle = element('input');
     toggle.type = 'checkbox';
     toggle.disabled = shareBusy;
     toggle.checked = fullAccess;
-    toggle.setAttribute('aria-label', 'Полный доступ для ' + email);
+    toggle.setAttribute('aria-label', 'Полный доступ для ' + name);
     toggle.addEventListener('change', async () => {
       if (!await changeSharing(path, path + '/' + id, 'PUT', { fullAccess: toggle.checked })) {
         toggle.checked = fullAccess;
@@ -523,7 +530,7 @@ async function listShares(path) {
     });
     mode.append(toggle, 'Полный доступ');
     const member = element('div', '', 'share-member');
-    member.append(element('span', email), mode);
+    member.append(accountIdentity(account), mode);
     row.append(member, remove);
     return row;
   });
@@ -537,7 +544,10 @@ async function changeSharing(path, target, method, data) {
   setShareStatus('');
   try {
     await request(target, method, data);
-    if (method === 'POST') $('share-form').reset();
+    if (method === 'POST') {
+      $('share-form').reset();
+      $('share-results').replaceChildren();
+    }
     await listShares(path);
     setShareStatus({ POST: 'Доступ предоставлен.', PUT: 'Права обновлены.', DELETE: 'Доступ отозван.' }[method]);
     return true;
@@ -554,6 +564,7 @@ async function openSharing(pet) {
   $('share-pet-name').textContent = pet.name;
   $('share-form').reset();
   $('share-list').replaceChildren();
+  $('share-results').replaceChildren();
   show('share-list-title', false);
   setShareStatus('');
   setSharingBusy(true);
@@ -570,9 +581,36 @@ async function openSharing(pet) {
 
 $('share-close').onclick = () => { if (!shareBusy) shareDialog.close(); };
 shareDialog.addEventListener('cancel', (event) => { if (shareBusy) event.preventDefault(); });
-$('share-form').onsubmit = (event) => {
+$('share-search').oninput = () => {
+  $('share-results').replaceChildren();
+  setShareStatus('');
+};
+$('share-form').onsubmit = async (event) => {
   event.preventDefault();
-  return changeSharing(sharingPet, sharingPet, 'POST', { email: $('share-email').value, fullAccess: $('share-full-access').checked });
+  if (shareBusy) return;
+  const path = sharingPet;
+  const query = $('share-search').value.trim();
+  $('share-results').replaceChildren();
+  setShareStatus('');
+  setSharingBusy(true);
+  try {
+    const accounts = await request(path.replace(/shares$/, 'share-accounts') + '?' + new URLSearchParams({ q: query }));
+    const rows = accounts.map(account => {
+      const row = element('li');
+      const choose = element('button', '', 'secondary share-result');
+      choose.type = 'button';
+      choose.append(accountIdentity(account), element('span', 'Выбрать', 'share-result-action'));
+      choose.onclick = () => changeSharing(path, path, 'POST', { recipientId: account.id });
+      row.append(choose);
+      return row;
+    });
+    $('share-results').replaceChildren(...rows);
+    if (!rows.length) setShareStatus('Новых получателей не найдено.');
+  } catch (error) {
+    setShareStatus(error.message, true);
+  } finally {
+    setSharingBusy(false);
+  }
 };
 
 function setPhoto(value) {
