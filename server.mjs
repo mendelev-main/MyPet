@@ -178,14 +178,25 @@ async function oauthLogin(res, url, cookies, id) {
     const token = await response.json();
     const identity = await (id === 'google' ? googleIdentity(token) : telegramIdentity(token, provider.clientId));
     if (typeof identity?.sub !== 'string' || !identity.sub || identity.sub.length > 255) return redirect(res, failurePath);
-    const owner = id + ':' + identity.sub;
+    const providerOwner = id + ':' + identity.sub;
+    let owner = providerOwner;
+    let telegramId = identity.telegramId ?? null;
+    if (telegramId) {
+      const accounts = await query(`SELECT owner, telegram_user_id FROM ${tables.accounts}
+        WHERE owner = $1 OR telegram_user_id = $2`, providerOwner, telegramId);
+      const legacy = accounts.find(account => account.owner === providerOwner);
+      const linked = accounts.find(account => account.telegram_user_id === telegramId);
+      if (!legacy && linked) owner = linked.owner;
+      // Preserve an existing browser profile if it predates the verified ID and both profiles contain user data.
+      if (legacy && linked && linked.owner !== legacy.owner) telegramId = null;
+    }
     const name = (typeof identity.name === 'string' ? identity.name.trim().slice(0, 100) : '') || 'Пользователь ' + providerName;
     await query(`INSERT INTO ${tables.accounts} (owner, email, directory_id, display_name, name_key, telegram_username, telegram_user_id)
       VALUES ($1, $2, $3, $4, $5, $6, $7)
       ON CONFLICT (owner) DO UPDATE SET email = excluded.email, display_name = excluded.display_name,
         name_key = excluded.name_key, telegram_username = excluded.telegram_username,
         telegram_user_id = COALESCE(excluded.telegram_user_id, accounts.telegram_user_id)`,
-    owner, identity.email, randomUUID(), name, name.toLowerCase(), identity.username ?? null, identity.telegramId ?? null);
+    owner, identity.email, randomUUID(), name, name.toLowerCase(), identity.username ?? null, telegramId);
     return await startSession(res, cookies, owner, name || 'Пользователь ' + providerName);
   } catch {
     return redirect(res, failurePath);
@@ -196,12 +207,19 @@ async function telegramMiniLogin(req, res, cookies) {
   if (!telegram) throw fail(404, 'Вход через Telegram пока не настроен.');
   const launch = verifyTelegramLaunch((await body(req))?.initData, providers.telegram.clientId);
   if (!launch) throw fail(401, 'Закройте и заново откройте My Pet через бота Telegram.');
-  const [account] = await query(`SELECT owner, display_name FROM ${tables.accounts} WHERE telegram_user_id = $1`, launch.id);
-  if (!account) throw fail(409, 'Один раз войдите в My Pet через Telegram во внешнем браузере, затем снова откройте Mini App.');
+
   await query(`DELETE FROM ${tables.oauth} WHERE expires <= $1`, Date.now());
   const [claim] = await query(`INSERT INTO ${tables.oauth} (state, verifier, expires) VALUES ($1, $2, $3)
     ON CONFLICT (state) DO NOTHING RETURNING state`, hash('mini-app:' + launch.signature), '', launch.expires);
   if (!claim) throw fail(401, 'Закройте и заново откройте My Pet через бота Telegram.');
+  const username = normalizeTelegramUsername(launch.username);
+  const name = launch.name || username || 'Пользователь Telegram';
+  await query(`INSERT INTO ${tables.accounts}
+    (owner, email, directory_id, display_name, name_key, telegram_username, telegram_user_id)
+    VALUES ($1, NULL, $2, $3, $4, $5, $6)
+    ON CONFLICT (telegram_user_id) DO NOTHING`,
+  'telegram:mini:' + launch.id, randomUUID(), name, name.toLowerCase(), username, launch.id);
+  const [account] = await query(`SELECT owner, display_name FROM ${tables.accounts} WHERE telegram_user_id = $1`, launch.id);
   return startSession(res, cookies, account.owner, account.display_name || 'Пользователь Telegram', true);
 }
 
@@ -433,8 +451,12 @@ async function route(req, res) {
         return json(res, 503, { ok: false });
       }
     }
-    const asset = assets.get(path);
-    if (asset) return res.writeHead(200, { 'Content-Type': asset.type }).end(asset.body);
+    const asset = assets.get(path === '/mini-app' ? '/' : path);
+    if (asset) {
+      const headers = { 'Content-Type': asset.type };
+      if (['/', '/mini-app', '/app.js', '/style.css'].includes(path)) headers['Cache-Control'] = 'no-cache';
+      return res.writeHead(200, headers).end(asset.body);
+    }
     const login = /^\/auth\/(google|telegram)(?:\/callback)?$/.exec(path);
     if (login) return oauthLogin(res, url, cookies, login[1]);
   }

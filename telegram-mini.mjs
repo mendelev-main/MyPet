@@ -29,8 +29,10 @@ export function verifyTelegramLaunch(data, botId, now = Date.now(), key = telegr
   const message = botId + ':WebAppData\n' + [...fields].map(([key, value]) => key + '=' + value).join('\n');
   if (!verify(null, Buffer.from(message), key, bytes)) return null;
   try {
-    const id = telegramUserId(JSON.parse(fields.get('user'))?.id);
-    return id ? { id, signature: bytes.toString('base64url'), expires: sent + telegramLaunchLifetime } : null;
+    const user = JSON.parse(fields.get('user'));
+    const id = telegramUserId(user?.id);
+    const name = [user?.first_name, user?.last_name].filter(part => typeof part === 'string').join(' ').trim().slice(0, 100);
+    return id ? { id, name, username: user?.username, signature: bytes.toString('base64url'), expires: sent + telegramLaunchLifetime } : null;
   } catch {
     return null;
   }

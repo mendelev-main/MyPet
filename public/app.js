@@ -967,7 +967,7 @@ for (const [id, delta] of [['calendar-prev', -1], ['calendar-next', 1]]) {
 renderCalendar();
 
 function detectTelegramMiniApp(parameters) {
-  const launchedHere = parameters.has('tgWebAppData') || parameters.has('tgWebAppPlatform');
+  const launchedHere = location.pathname === '/mini-app' || parameters.has('tgWebAppData') || parameters.has('tgWebAppPlatform');
   let isMiniApp = launchedHere;
   try {
     if (launchedHere) sessionStorage.setItem('mypet-mini-app', '1');
@@ -976,27 +976,40 @@ function detectTelegramMiniApp(parameters) {
     // The current launch still works in a WebView with storage disabled.
   }
   document.body.classList.toggle('telegram-mini-app', isMiniApp);
+  return isMiniApp;
 }
+
+const launchParameters = new URLSearchParams(location.hash.slice(1).replace(/^\?/, ''));
+const miniApp = detectTelegramMiniApp(launchParameters);
+const initData = launchParameters.get('tgWebAppData');
+if (initData) history.replaceState(null, '', location.pathname + location.search);
+if (miniApp && window.visualViewport) {
+  function syncMiniHeight() {
+    document.body.style.setProperty('--mini-viewport-height', window.visualViewport.height + 'px');
+  }
+  window.visualViewport.addEventListener('resize', syncMiniHeight, { passive: true });
+  syncMiniHeight();
+}
+
+$('mini-app-login').onclick = () => initialize();
 
 async function initialize() {
   const finish = beginLoading();
   if (loading.showPopover) loading.setAttribute('popover', 'manual');
   revealLoading();
-  const launchParameters = new URLSearchParams(location.hash.slice(1));
-  detectTelegramMiniApp(launchParameters);
   try {
     let session = await request('/api/session');
     let launchError = '';
-    const initData = launchParameters.get('tgWebAppData');
-    if (initData && session.telegram) {
-      history.replaceState(null, '', location.pathname + location.search);
-      if (!session.name) {
+    if (miniApp && session.telegram && !session.name) {
+      if (initData) {
         try {
           const signedIn = await request('/auth/telegram/mini-app', 'POST', { initData });
           session = { ...session, ...signedIn };
         } catch (error) {
           launchError = error.message;
         }
+      } else {
+        launchError = 'Чтобы войти, закройте My Pet и откройте его кнопкой приложения у бота Telegram.';
       }
     }
     const loginError = new URLSearchParams(location.search).get('login');
@@ -1015,7 +1028,8 @@ async function initialize() {
     } else {
       show('login-header');
       $('google').disabled = !session.google;
-      show('telegram-login', session.telegram);
+      show('telegram-login', session.telegram && !miniApp);
+      show('mini-app-login', session.telegram && miniApp && Boolean(initData));
       const message = launchError || (failed ? failureMessage : (session.google || session.telegram) ? '' : 'Вход пока не настроен.');
       $('login-status').textContent = message;
       $('login-status').classList.toggle('error', failed || Boolean(launchError));
@@ -1024,7 +1038,7 @@ async function initialize() {
       show('status', false);
       show('welcome');
     }
-    if (location.search) history.replaceState(null, '', '/');
+    if (location.search) history.replaceState(null, '', location.pathname);
   } catch (error) {
     $('status').textContent = error.message;
     show('status');

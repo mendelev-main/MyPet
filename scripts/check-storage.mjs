@@ -38,25 +38,39 @@ if (process.env.GITHUB_ACTIONS === 'true' && database) {
 const dataDir = await mkdtemp(join(tmpdir(), 'mypet-test-'));
 const launchKeys = generateKeyPairSync('ed25519');
 const launchNow = Date.now();
+const newTelegramId = 1_000_000_000 + Math.floor(Math.random() * 1_000_000_000);
 const launchFields = new URLSearchParams({
-  auth_date: String(Math.floor(launchNow / 1000)), user: JSON.stringify({ id: 123456, first_name: 'Тест' }),
+  auth_date: String(Math.floor(launchNow / 1000)), user: JSON.stringify({ id: newTelegramId, first_name: 'Тест', last_name: 'Mini App', username: 'test_mini_profile' }),
 });
 const launchPayload = '1234:WebAppData\n' + [...launchFields].map(([key, value]) => key + '=' + value).join('\n');
 launchFields.set('signature', sign(null, Buffer.from(launchPayload), launchKeys.privateKey).toString('base64url'));
 const launchData = launchFields.toString();
-assert.equal(verifyTelegramLaunch(launchData, '1234', launchNow, launchKeys.publicKey).id, '123456');
+assert.equal(verifyTelegramLaunch(launchData, '1234', launchNow, launchKeys.publicKey).name, 'Тест Mini App');
+assert.equal(verifyTelegramLaunch(launchData, '1234', launchNow), null);
 assert.equal(verifyTelegramLaunch(launchData, '5678', launchNow, launchKeys.publicKey), null);
 assert.equal(verifyTelegramLaunch(launchData, '1234', launchNow + 301_000, launchKeys.publicKey), null);
-assert.equal(verifyTelegramLaunch(launchData.replace('123456', '654321'), '1234', launchNow, launchKeys.publicKey), null);
+assert.equal(verifyTelegramLaunch(launchData.replace(String(newTelegramId), '654321'), '1234', launchNow, launchKeys.publicKey), null);
 assert.equal(verifyTelegramLaunch(launchData + '&user=x', '1234', launchNow, launchKeys.publicKey), null);
 const { publicKey, privateKey } = await generateKeyPair('RS256', { extractable: true });
 const jwk = { ...await exportJWK(publicKey), kid: 'test-key', alg: 'RS256' };
-const fakeToken = (audience) => new SignJWT({ id: 123456, name: 'Telegram fixture', preferred_username: 'mypet_test_fixture' })
+const fakeToken = (audience, id = 123456, subject = 'fixture-telegram-user') => new SignJWT({ id, name: 'Telegram fixture', preferred_username: id === 123456 ? 'mypet_test_fixture' : 'test_mini_profile' })
   .setProtectedHeader({ alg: 'RS256', kid: 'test-key' })
-  .setIssuer('https://oauth.telegram.org').setAudience(audience).setSubject('fixture-telegram-user')
+  .setIssuer('https://oauth.telegram.org').setAudience(audience).setSubject(subject)
   .setIssuedAt().setExpirationTime('5 minutes').sign(privateKey);
 const fetchFixture = join(dataDir, 'fetch-fixture.mjs');
 await writeFile(fetchFixture, `
+  import { registerHooks } from 'node:module';
+  registerHooks({
+    load(url, context, nextLoad) {
+      const loaded = nextLoad(url, context);
+      if (url !== ${JSON.stringify(new URL('../telegram-mini.mjs', import.meta.url).href)}) return loaded;
+      const source = String(loaded.source).replace(
+        /302a300506032b6570032100[0-9a-f]{64}/,
+        ${JSON.stringify(launchKeys.publicKey.export({ format: 'der', type: 'spki' }).toString('hex'))},
+      );
+      return { ...loaded, source };
+    },
+  });
   const fetchReal = globalThis.fetch;
   globalThis.fetch = (input, options) => {
     const url = String(input);
@@ -71,6 +85,7 @@ await writeFile(fetchFixture, `
       }
       return Promise.resolve(Response.json({
         id_token: options.body.get('code') === 'valid' ? ${JSON.stringify(await fakeToken('1234'))} :
+          options.body.get('code') === 'mini-first' ? ${JSON.stringify(await fakeToken('1234', newTelegramId, 'mini-first-' + newTelegramId))} :
           ${JSON.stringify(await fakeToken('5678'))},
       }));
     }
@@ -181,7 +196,22 @@ try {
   const replay = await call('/auth/telegram/callback?code=valid&state=' + valid.state, 'GET', valid.cookie);
   assert.equal(replay.headers.get('location'), '/?login=telegram');
 
+  assert.equal((await call('/mini-app')).status, 200);
+  assert.equal((await call('/auth/telegram/mini-app', 'POST', '', { initData: launchData.replace(String(newTelegramId), '654321') })).status, 401);
+  const miniLogin = await call('/auth/telegram/mini-app', 'POST', '', { initData: launchData });
+  assert.equal(miniLogin.status, 200);
+  assert.equal((await miniLogin.json()).name, 'Тест Mini App');
+  const miniCookie = miniLogin.headers.getSetCookie()[0].split(';')[0];
+  const miniPet = await call('/api/pets', 'POST', miniCookie, { name: 'Питомец Mini App', species: 'Кошка' });
+  assert.equal(miniPet.status, 201);
   assert.equal((await call('/auth/telegram/mini-app', 'POST', '', { initData: launchData })).status, 401);
+  const miniBrowserAuth = await telegramAuthorization();
+  const miniBrowserLogin = await call('/auth/telegram/callback?code=mini-first&state=' + miniBrowserAuth.state, 'GET', miniBrowserAuth.cookie);
+  assert.equal(miniBrowserLogin.headers.get('location'), '/');
+  const miniBrowserCookie = miniBrowserLogin.headers.getSetCookie()[0].split(';')[0];
+  const miniPets = await (await call('/api/pets', 'GET', miniBrowserCookie)).json();
+  assert.equal(miniPets[0].name, 'Питомец Mini App');
+  assert.equal((await call('/api/pets/' + miniPets[0].id, 'DELETE', miniBrowserCookie)).status, 204);
   const telegramAccountDb = database ? new Client({ connectionString: database }) : new DatabaseSync(join(dataDir, 'mypet.sqlite'));
   if (database) {
     await telegramAccountDb.connect();
