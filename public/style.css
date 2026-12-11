@@ -47,7 +47,38 @@ body.signed-in {
               radial-gradient(ellipse at 0 38%, #e6f4ff 0, transparent 68%),
               linear-gradient(160deg, #f8fcff, #dceeff);
 }
+.workspace-background { display: none; }
+.signed-in .workspace-background {
+  position: fixed; inset: 0; display: block; overflow: hidden;
+  pointer-events: none;
+}
+.workspace-background span { position: absolute; }
+.background-wave {
+  width: clamp(330px, 85vw, 1080px); height: clamp(230px, 53vh, 590px);
+  right: -14vw; top: -19vh; border-radius: 48% 52% 62% 38% / 52% 43% 57% 48%;
+  background: linear-gradient(150deg, #9bcbfa85, #e1f3ffd9 74%);
+  box-shadow: inset 0 -2px 0 #f7fcffb3;
+  transform: translate3d(0, var(--scene-shift, 0px), 0) rotate(-17deg);
+}
+.background-ribbon {
+  width: clamp(290px, 65vw, 870px); height: clamp(180px, 33vh, 410px);
+  left: -24vw; top: 39vh; border-radius: 65% 35% 54% 46% / 56% 64% 36% 44%;
+  background: linear-gradient(143deg, #f8fcff9c, #c0dcf96b);
+  border: 1px solid #fff9;
+  transform: translate3d(0, calc(var(--scene-shift, 0px) * -.5), 0) rotate(17deg);
+}
+.background-pool {
+  width: clamp(300px, 72vw, 970px); height: clamp(200px, 44vh, 460px);
+  right: -22vw; bottom: -22vh; border-radius: 61% 39% 51% 49% / 55% 40% 60% 45%;
+  background: linear-gradient(125deg, #badcfa96 10%, #f6fcffd9);
+  box-shadow: inset 0 2px 0 #f7fcff9c;
+  transform: translate3d(0, calc(var(--scene-shift, 0px) * .68), 0) rotate(-13deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .workspace-background { --scene-shift: 0px !important; }
+}
 .signed-in main {
+  position: relative;
   grid-area: 1 / 1;
   width: 100%; padding: 22px max(24px, (100% - 1120px) / 2) calc(94px + env(safe-area-inset-bottom));
   overflow-y: auto; overscroll-behavior-y: contain;

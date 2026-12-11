@@ -644,6 +644,22 @@ $('delete-form').onsubmit = async (event) => {
 };
 
 const workspace = document.querySelector('main');
+const workspaceBackground = $('workspace-background');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let backgroundFrame = null;
+
+workspace.addEventListener('scroll', () => {
+  if (reducedMotion.matches || backgroundFrame !== null) return;
+  backgroundFrame = requestAnimationFrame(() => {
+    backgroundFrame = null;
+    const shift = Math.min(115, Math.max(0, workspace.scrollTop) * .17);
+    workspaceBackground.style.setProperty('--scene-shift', -shift + 'px');
+  });
+}, { passive: true });
+
+reducedMotion.addEventListener('change', () => {
+  if (reducedMotion.matches) workspaceBackground.style.removeProperty('--scene-shift');
+});
 const tabs = Array.from($('workspace-tabs').querySelectorAll('[data-view]'));
 function switchView(view) {
   for (const tab of tabs) {
