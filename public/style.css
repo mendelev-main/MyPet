@@ -456,10 +456,26 @@ input, textarea, select {
 }
 
 
-.therapy-times { min-width: 0; border: 0; padding: 0; margin: 0; }
+.therapy-form { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
+.therapy-form label { grid-template-columns: minmax(0, 1fr); align-content: end; }
+.therapy-form :is(input, select) {
+  display: block; inline-size: 100%; min-inline-size: 0; max-inline-size: 100%;
+  block-size: 46px; padding: 8px; line-height: normal;
+}
+.therapy-form :is([type="date"], [type="time"]) {
+  -webkit-appearance: none; appearance: none; text-align: start;
+}
+.therapy-form :is([type="date"], [type="time"])::-webkit-date-and-time-value {
+  margin: 0; text-align: start;
+}
+.therapy-times { min-width: 0; max-width: 100%; border: 0; padding: 0; margin: 0; }
 .therapy-times legend { padding: 0; font-size: 14px; font-weight: 650; }
-#therapy-times { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 112px), 1fr)); gap: 8px; }
+#therapy-times { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 126px), 1fr)); gap: 8px; }
 #therapy-times label { color: var(--muted); font-size: 12px; }
+@media (max-width: 420px) {
+  .therapy-form .therapy-date-field { grid-column: 1 / -1; }
+  #therapy-times { grid-template-columns: minmax(0, 1fr); }
+}
 .therapy-entry { gap: 6px; }
 .therapy-entry-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; justify-content: space-between; }
 .therapy-entry-head .therapy-pill { border-radius: var(--capsule-radius); padding: 3px 8px; background: #dceeff; color: #174f84; font-size: 12px; }

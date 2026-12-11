@@ -179,10 +179,10 @@
       </section>
       <section id="therapy" class="vaccines therapy" aria-labelledby="therapy-title" hidden>
         <div class="vaccines-head"><h4 id="therapy-title">Терапия</h4><button type="button" class="primary" id="add-therapy">Добавить препарат</button></div>
-        <form id="therapy-form" class="glass-surface vaccine-form" hidden>
+        <form id="therapy-form" class="glass-surface vaccine-form therapy-form" hidden>
           <label class="wide">Название препарата<input name="name" maxlength="100" required></label>
-          <label>Начало курса<input name="startOn" type="date" min="1900-01-01" required></label>
-          <label>Окончание курса<input name="endOn" type="date" min="1900-01-01" aria-describedby="therapy-end-help"></label>
+          <label class="therapy-date-field">Начало курса<input name="startOn" type="date" min="1900-01-01" required></label>
+          <label class="therapy-date-field">Окончание курса<input name="endOn" type="date" min="1900-01-01" aria-describedby="therapy-end-help"></label>
           <p id="therapy-end-help" class="field-hint wide">Пустая дата окончания означает постоянный приём.</p>
           <label>Раз в день<input id="therapy-frequency" type="number" inputmode="numeric" min="1" max="24" step="1" value="1" required></label>
           <label>Доза за приём<input name="dose" maxlength="80"></label>
