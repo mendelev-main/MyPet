@@ -863,51 +863,27 @@ function agendaRow(entry) {
   const checkmark = element('span', '', 'agenda-checkmark');
   checkmark.setAttribute('aria-hidden', 'true');
   checkLabel.append('Выполнено', checkbox, checkmark);
-  const actualLabel = element('label', 'Фактическое время');
-  const actual = element('input');
-  actual.type = 'time';
-  actual.value = entry.actualTime || '';
-  actualLabel.hidden = !checkbox.checked;
-  actualLabel.append(actual);
-  const status = element('span', '', 'agenda-status');
+  const status = element('span', entry.actualTime ? 'Выполнено в ' + entry.actualTime : '', 'agenda-status');
   status.setAttribute('role', 'status');
-  controls.append(checkLabel, actualLabel);
+  controls.append(checkLabel);
   row.append(controls, status);
 
-  async function save(actualTime) {
-    checkbox.disabled = actual.disabled = true;
-    status.textContent = '';
+  checkbox.onchange = async () => {
+    checkbox.disabled = true;
+    const actualTime = checkbox.checked ? localTime() : null;
     try {
       const current = await request('/api/pets/' + entry.pet.id + '/therapy/' + entry.therapyId + '/mark',
         'PUT', { day: entry.day, time: entry.time, actualTime });
       entry.pet.therapyMarks ??= {};
       entry.pet.therapyMarks[entry.key] = current;
       entry.actualTime = current.actualTime;
-      status.textContent = current.actualTime ? 'Выполнено в ' + current.actualTime : 'Отметка снята.';
+      status.textContent = current.actualTime ? 'Выполнено в ' + current.actualTime : '';
     } catch (error) {
       checkbox.checked = Boolean(entry.actualTime);
-      actual.value = entry.actualTime || '';
-      actualLabel.hidden = !checkbox.checked;
       status.textContent = error.message;
     } finally {
-      checkbox.disabled = actual.disabled = false;
+      checkbox.disabled = false;
     }
-  }
-
-  checkbox.onchange = () => {
-    actualLabel.hidden = !checkbox.checked;
-    if (!checkbox.checked) {
-      actual.value = '';
-      if (entry.actualTime) save(null);
-      else status.textContent = '';
-    } else {
-      actual.value = localTime();
-      save(actual.value);
-    }
-  };
-  actual.onchange = () => {
-    if (actual.value && actual.validity.valid) save(actual.value);
-    else actual.value = entry.actualTime || '';
   };
   return row;
 }

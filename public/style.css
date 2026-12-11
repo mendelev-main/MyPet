@@ -502,10 +502,6 @@ input, textarea, select {
   gap: 6px; margin-top: 2px;
 }
 .agenda-controls label { min-width: 0; grid-template-columns: minmax(0, 1fr); font-size: 12px; }
-.agenda-controls input[type="time"] {
-  display: block; min-inline-size: 0; max-inline-size: 100%; block-size: 44px;
-  -webkit-appearance: none; appearance: none; padding: 6px;
-}
 .agenda-status:empty { display: none; }
 
 .telegram-signin {
