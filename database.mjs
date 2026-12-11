@@ -32,7 +32,9 @@ export function openDatabase({ connection, dataDir, production, privateDocker })
     return {
       schema: 'mypet.',
       petOrder: 'position',
-      mergePetData: "$1::jsonb || jsonb_build_object('vaccinations', COALESCE(p.data->'vaccinations', '{}'::jsonb))",
+      mergePetData: "p.data || $1::jsonb",
+      setTherapy: `jsonb_set(p.data, '{therapy}',
+        COALESCE(p.data->'therapy', '{}'::jsonb) || jsonb_build_object($3::text, $4::jsonb))`,
       appendVaccination: `jsonb_set(p.data, '{vaccinations}',
         jsonb_build_object($3::text, $4::jsonb) || COALESCE(p.data->'vaccinations', '{}'::jsonb))`,
       query: async (sql, ...parameters) => (await pool.query(sql, parameters)).rows,
@@ -73,7 +75,11 @@ export function openDatabase({ connection, dataDir, production, privateDocker })
   return {
     schema: '',
     petOrder: 'rowid',
-    mergePetData: "json_set($1, '$.vaccinations', json(COALESCE(json_extract(p.data, '$.vaccinations'), '{}')))",
+    mergePetData: `json_set($1,
+      '$.vaccinations', json(COALESCE(json_extract(p.data, '$.vaccinations'), '{}')),
+      '$.therapy', json(COALESCE(json_extract(p.data, '$.therapy'), '{}')))`,
+    setTherapy: `json_set(p.data, '$.therapy',
+      json_set(COALESCE(json_extract(p.data, '$.therapy'), '{}'), '$.' || $3, json($4)))`,
     appendVaccination: `json_set(p.data, '$.vaccinations',
       json_patch(json_object($3, json($4)), COALESCE(json_extract(p.data, '$.vaccinations'), '{}')))`,
     query: (sql, ...parameters) => db.prepare(sql.replace(/\$(\d+)/g, '?$1')).all(Object.fromEntries(parameters.map((value, index) => ['?' + (index + 1), value]))),

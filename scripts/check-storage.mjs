@@ -194,9 +194,27 @@ try {
     assert.equal(delegated.length, 1);
     assert.equal(delegated[0].email, guest.email);
     assert.equal(delegated[0].fullAccess, true);
+    const therapyId = randomUUID();
+    const therapyPath = path + '/therapy/' + therapyId;
+    const ongoing = { name: 'Тестовый препарат', startOn: '2024-01-31', endOn: '', times: ['18:00', '08:00'],
+      dose: 'Тестовая дозировка', method: 'Тестовый способ', meal: 'with', instructions: 'Тестовая запись' };
+    assert.equal((await call(therapyPath, 'PUT', viewerCookie, { ...ongoing, times: ['08:00', '08:00'] })).status, 400);
+    assert.equal((await call(therapyPath, 'PUT', viewerCookie, { ...ongoing, endOn: '2024-01-01' })).status, 400);
+    const therapy = await call(therapyPath, 'PUT', viewerCookie, ongoing);
+    assert.equal(therapy.status, 200);
+    assert.deepEqual((await therapy.json())[therapyId].times, ['08:00', '18:00']);
+    const dated = await call(therapyPath, 'PUT', ownerCookie, { ...ongoing, endOn: '2024-03-01' });
+    assert.equal(dated.status, 200);
+    assert.equal((await dated.json())[therapyId].endOn, '2024-03-01');
+    assert.equal((await call(path, 'PUT', ownerCookie, pet)).status, 200);
+    const profile = (await (await call('/api/pets', 'GET', ownerCookie)).json())[0];
+    assert.equal(profile.therapy[therapyId].instructions, ongoing.instructions);
+    assert.equal(Object.keys(profile.vaccinations).length, 3);
     assert.equal((await call(revokePath, 'PUT', ownerCookie, { fullAccess: false })).status, 204);
     assert.equal((await (await call('/api/pets', 'GET', viewerCookie)).json())[0].fullAccess, false);
     assert.equal((await call(path, 'PUT', viewerCookie, pet)).status, 404);
+    assert.equal((await call(therapyPath, 'PUT', viewerCookie, ongoing)).status, 404);
+    assert.equal((await (await call('/api/pets', 'GET', viewerCookie)).json())[0].therapy[therapyId].endOn, '2024-03-01');
     assert.equal((await call(sharePath, 'GET', viewerCookie)).status, 404);
     assert.equal((await call(revokePath, 'DELETE', ownerCookie)).status, 204);
     assert.deepEqual(await (await call('/api/pets', 'GET', viewerCookie)).json(), []);

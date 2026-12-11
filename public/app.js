@@ -165,7 +165,7 @@ function todayInput() {
   return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 }
 
-function vaccineDate(value) {
+function formatPetDate(value) {
   return dateFormat.format(new Date(value + 'T00:00:00Z'));
 }
 
@@ -204,8 +204,8 @@ function renderVaccines() {
   const history = entries.map(([id, record]) => {
     const row = element('li', '', 'glass-surface vaccine-entry');
     row.append(element('strong', record.name),
-      element('span', 'Сделана ' + vaccineDate(record.givenOn)),
-      element('span', 'Действует до ' + vaccineDate(record.dueOn) + ' · ' + monthFormat.format(record.validityMonths)));
+      element('span', 'Сделана ' + formatPetDate(record.givenOn)),
+      element('span', 'Действует до ' + formatPetDate(record.dueOn) + ' · ' + monthFormat.format(record.validityMonths)));
     const normalized = record.name.toLocaleLowerCase('ru').replace(/\s+/g, ' ');
     if (!names.has(normalized)) {
       names.add(normalized);
@@ -216,7 +216,7 @@ function renderVaccines() {
   const reminders = next.sort((a, b) => a.record.dueOn.localeCompare(b.record.dueOn)).map(({ id, record }) => {
     const row = element('li', '', 'glass-surface vaccine-entry');
     const dueLabel = record.dueOn < today ? 'Просрочено' : record.dueOn === today ? 'Сегодня' : 'Следующая прививка';
-    row.append(element('strong', record.name), element('span', dueLabel + ' · ' + vaccineDate(record.dueOn)));
+    row.append(element('strong', record.name), element('span', dueLabel + ' · ' + formatPetDate(record.dueOn)));
     if (editable) {
       const label = element('label', '', 'share-option');
       const check = element('input');
@@ -238,7 +238,7 @@ function renderVaccines() {
   });
   $('vaccine-history').replaceChildren(...history);
   $('vaccine-reminders').replaceChildren(...reminders);
-  $('vaccines-summary').textContent = next.length ? 'Следующая: ' + vaccineDate(next[0].record.dueOn) : 'Нет записей';
+  $('vaccines-summary').textContent = next.length ? 'Следующая: ' + formatPetDate(next[0].record.dueOn) : 'Нет записей';
   show('vaccine-history-empty', !history.length);
   show('vaccine-reminders-empty', !reminders.length);
   show('add-vaccine', editable);
@@ -282,21 +282,151 @@ vaccineForm.onsubmit = async (event) => {
   }
 };
 
+const therapyForm = $('therapy-form');
+const therapyFrequency = $('therapy-frequency');
+const therapyTimes = $('therapy-times');
+const therapyFields = therapyForm.elements;
+const mealLabels = { before: 'До еды', with: 'Во время еды', after: 'После еды', either: 'Независимо от еды' };
+const doseCount = new Intl.PluralRules('ru');
+let therapyId;
+let therapyBusy = false;
+
+function setTherapyStatus(message, failed = false) {
+  $('therapy-status').textContent = message;
+  $('therapy-status').classList.toggle('error', failed);
+  show('therapy-status', Boolean(message));
+}
+
+function syncTherapyTimes(count, values) {
+  while (therapyTimes.children.length > count) therapyTimes.lastElementChild.remove();
+  for (let index = therapyTimes.children.length; index < count; index += 1) {
+    const label = element('label', 'Приём ' + (index + 1));
+    const input = element('input');
+    input.type = 'time';
+    input.name = 'times';
+    input.required = true;
+    label.append(input);
+    therapyTimes.append(label);
+  }
+  if (values) {
+    [...therapyTimes.querySelectorAll('input')].forEach((input, index) => {
+      input.value = values[index] || '';
+    });
+  }
+}
+
+function openTherapyForm(id, record) {
+  if (therapyBusy) return;
+  therapyId = id || crypto.randomUUID();
+  therapyForm.reset();
+  for (const name of ['name', 'startOn', 'endOn', 'dose', 'method', 'meal', 'instructions']) {
+    therapyFields.namedItem(name).value = record?.[name] || (name === 'startOn' ? todayInput() : '');
+  }
+  therapyFields.namedItem('endOn').min = therapyFields.namedItem('startOn').value;
+  therapyFrequency.value = record?.times.length || 1;
+  syncTherapyTimes(Number(therapyFrequency.value), record?.times || []);
+  setTherapyStatus('');
+  show('therapy-form');
+  therapyFields.namedItem('name').focus();
+}
+
+function therapyStatus(record, today) {
+  if (record.startOn > today) return 'Запланирован';
+  if (record.endOn && record.endOn < today) return 'Завершён';
+  return record.endOn ? 'Идёт курс' : 'Постоянный приём';
+}
+
+function renderTherapy() {
+  const today = todayInput();
+  const editable = canManagePet(selectedPet);
+  const records = Object.entries(selectedPet.therapy ?? {}).sort(([, a], [, b]) =>
+    Number(Boolean(a.endOn && a.endOn < today)) - Number(Boolean(b.endOn && b.endOn < today)) ||
+    b.startOn.localeCompare(a.startOn));
+  const rows = records.map(([id, record]) => {
+    const row = element('li', '', 'glass-surface vaccine-entry therapy-entry');
+    const header = element('div', '', 'therapy-entry-head');
+    header.append(element('strong', record.name), element('span', therapyStatus(record, today), 'therapy-pill'));
+    const dates = record.endOn
+      ? 'С ' + formatPetDate(record.startOn) + ' по ' + formatPetDate(record.endOn)
+      : 'С ' + formatPetDate(record.startOn) + ' · без даты окончания';
+    const period = element('span', '', 'therapy-line');
+    period.append($('stat-age-icon').content.cloneNode(true), dates);
+    const schedule = element('span', '', 'therapy-line');
+    schedule.append($('therapy-time-icon').content.cloneNode(true),
+      record.times.length + (doseCount.select(record.times.length) === 'few' ? ' раза' : ' раз') + ' в день · ' + record.times.join(', '));
+    row.append(header, period, schedule);
+    const usage = [record.dose, record.method, mealLabels[record.meal]].filter(Boolean).join(' · ');
+    if (usage) row.append(element('span', usage));
+    if (record.instructions) row.append(element('p', record.instructions, 'therapy-instructions'));
+    if (editable) {
+      const edit = element('button', 'Редактировать');
+      edit.type = 'button';
+      edit.setAttribute('aria-label', 'Редактировать препарат: ' + record.name);
+      edit.onclick = () => openTherapyForm(id, record);
+      row.append(edit);
+    }
+    return row;
+  });
+  const active = records.filter(([, record]) => record.startOn <= today && (!record.endOn || record.endOn >= today)).length;
+  $('therapy-summary').textContent = active ? 'Активных курсов: ' + active : records.length ? 'Записей: ' + records.length : 'Нет записей';
+  $('therapy-list').replaceChildren(...rows);
+  show('therapy-empty', !records.length);
+  show('add-therapy', editable);
+}
+
+$('open-therapy').onclick = () => {
+  const open = $('therapy').hidden;
+  show('therapy', open);
+  $('open-therapy').setAttribute('aria-expanded', String(open));
+};
+$('add-therapy').onclick = () => openTherapyForm();
+$('therapy-cancel').onclick = () => {
+  show('therapy-form', false);
+  setTherapyStatus('');
+  $('add-therapy').focus();
+};
+therapyFrequency.oninput = () => {
+  if (therapyFrequency.validity.valid) syncTherapyTimes(Number(therapyFrequency.value));
+};
+therapyFields.namedItem('startOn').oninput = (event) => {
+  therapyFields.namedItem('endOn').min = event.target.value || '1900-01-01';
+};
+
+therapyForm.onsubmit = async (event) => {
+  event.preventDefault();
+  if (therapyBusy) return;
+  const pet = selectedPet;
+  const data = new FormData(therapyForm);
+  const record = { ...Object.fromEntries(data), times: data.getAll('times') };
+  therapyBusy = true;
+  $('therapy-save').disabled = $('therapy-cancel').disabled = true;
+  setTherapyStatus('');
+  try {
+    pet.therapy = await request('/api/pets/' + pet.id + '/therapy/' + therapyId, 'PUT', record);
+    if (selectedPet !== pet) return;
+    show('therapy-form', false);
+    renderTherapy();
+    setTherapyStatus('Препарат сохранён.');
+    $('add-therapy').focus();
+  } catch (error) {
+    if (selectedPet === pet) setTherapyStatus(error.message, true);
+  } finally {
+    therapyBusy = false;
+    $('therapy-save').disabled = $('therapy-cancel').disabled = false;
+  }
+};
+
 function openDetail(pet) {
   selectedPet = pet;
   $('pet-detail-title').textContent = pet.name;
   $('detail-photo').replaceChildren(petPicture(pet));
-  const content = element('div', '', 'card-body');
-  content.append(element('p', [pet.species, pet.breed, pet.sex].filter(Boolean).join(' · ')), petStats(pet));
-  if (pet.birthday) {
-    const date = element('time', dateFormat.format(new Date(pet.birthday)));
-    date.dateTime = pet.birthday;
-    const birthday = element('div', '', 'pet-birthday glass-surface');
-    birthday.append($('stat-age-icon').content.cloneNode(true), element('span', 'Дата рождения'), date);
-    content.append(birthday);
-  }
   $('detail-note').textContent = pet.notes || 'Заметок пока нет.';
-  $('detail-info').replaceChildren(content);
+  $('detail-info').replaceChildren(petStats(pet));
+  show('therapy', false);
+  show('therapy-form', false);
+  $('open-therapy').setAttribute('aria-expanded', 'false');
+  setTherapyStatus('');
+  renderTherapy();
   show('detail-more', canManagePet(pet));
   closeVaccineForm();
   show('vaccines', false);

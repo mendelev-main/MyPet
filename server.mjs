@@ -13,7 +13,7 @@ const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
 const google = Boolean(clientId && clientSecret);
 const redirectUri = origin + '/auth/google/callback';
 const secure = origin.startsWith('https:') ? '; Secure' : '';
-const { query, schema, petOrder, mergePetData, appendVaccination } = openDatabase({
+const { query, schema, petOrder, mergePetData, appendVaccination, setTherapy } = openDatabase({
   connection: process.env.DATABASE_URL,
   dataDir: process.env.DATA_DIR || 'data',
   production,
@@ -252,6 +252,44 @@ async function addVaccination(req, res, session, petId, vaccinationId) {
   return json(res, 200, data.vaccinations ?? {});
 }
 
+function therapyDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value < '1900-01-01') return false;
+  const parsed = new Date(value + 'T00:00:00Z');
+  return Number.isFinite(+parsed) && parsed.toISOString().slice(0, 10) === value;
+}
+
+function therapyData(input) {
+  if (!input || typeof input !== 'object') throw fail(400, 'Заполните курс терапии.');
+  const fields = {};
+  for (const [field, max] of Object.entries({ name: 100, dose: 80, method: 80, instructions: 500 })) {
+    const value = input[field] ?? '';
+    if (typeof value !== 'string' || value.length > max) throw fail(400, 'Проверьте длину полей терапии.');
+    fields[field] = value.trim();
+  }
+  if (!fields.name) throw fail(400, 'Укажите название препарата.');
+  const { startOn, endOn = '', times, meal = '' } = input;
+  if (!therapyDate(startOn) || (endOn !== '' && (!therapyDate(endOn) || endOn < startOn))) {
+    throw fail(400, 'Проверьте даты курса. Окончание не может быть раньше начала.');
+  }
+  if (!Array.isArray(times) || times.length < 1 || times.length > 24 ||
+      times.some(time => typeof time !== 'string' || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)) ||
+      new Set(times).size !== times.length) {
+    throw fail(400, 'Укажите разное время для каждого приёма.');
+  }
+  if (!['', 'before', 'with', 'after', 'either'].includes(meal)) throw fail(400, 'Проверьте выбранное условие приёма.');
+  return { ...fields, startOn, endOn, times: [...times].sort(), meal };
+}
+
+async function saveTherapy(req, res, session, petId, therapyId) {
+  if (!session) throw fail(401, 'Войдите в личный кабинет.');
+  const record = therapyData(await body(req));
+  const [updated] = await query(`UPDATE ${tables.pets} AS p SET data = ${setTherapy}
+    WHERE p.id = $1 AND ${fullPetAccess('$2')} RETURNING data`, petId, session.owner, therapyId, JSON.stringify(record));
+  if (!updated) throw fail(404, 'Карточка не найдена.');
+  const data = typeof updated.data === 'string' ? JSON.parse(updated.data) : updated.data;
+  return json(res, 200, data.therapy);
+}
+
 async function route(req, res) {
   const url = new URL(req.url, origin);
   const { pathname: path } = url;
@@ -296,6 +334,8 @@ async function route(req, res) {
   }
   const vaccination = /^\/api\/pets\/([0-9a-f-]{36})\/vaccinations\/([0-9a-f-]{36})$/.exec(path);
   if (vaccination && req.method === 'PUT') return addVaccination(req, res, session, vaccination[1], vaccination[2]);
+  const therapy = /^\/api\/pets\/([0-9a-f-]{36})\/therapy\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/.exec(path);
+  if (therapy && req.method === 'PUT') return saveTherapy(req, res, session, therapy[1], therapy[2]);
   if (path === '/api/pets' && ['GET', 'POST'].includes(req.method)) {
     if (!session) throw fail(401, 'Войдите в личный кабинет.');
     if (req.method === 'GET') {
