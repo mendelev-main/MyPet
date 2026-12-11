@@ -971,7 +971,21 @@ async function initialize() {
   if (loading.showPopover) loading.setAttribute('popover', 'manual');
   revealLoading();
   try {
-    const session = await request('/api/session');
+    let session = await request('/api/session');
+    let launchError = '';
+    const launchParameters = new URLSearchParams(location.hash.slice(1));
+    const initData = launchParameters.get('tgWebAppData');
+    if (initData && session.telegram) {
+      history.replaceState(null, '', location.pathname + location.search);
+      if (!session.name) {
+        try {
+          const signedIn = await request('/auth/telegram/mini-app', 'POST', { initData });
+          session = { ...session, ...signedIn };
+        } catch (error) {
+          launchError = error.message;
+        }
+      }
+    }
     const loginError = new URLSearchParams(location.search).get('login');
     const failed = Boolean(loginError);
     const failureMessage = 'Не удалось войти через ' + (loginError === 'telegram' ? 'Telegram' : 'Google') + '. Попробуйте ещё раз.';
@@ -989,9 +1003,9 @@ async function initialize() {
       show('login-header');
       $('google').disabled = !session.google;
       show('telegram-login', session.telegram);
-      const message = failed ? failureMessage : (session.google || session.telegram) ? '' : 'Вход пока не настроен.';
+      const message = launchError || (failed ? failureMessage : (session.google || session.telegram) ? '' : 'Вход пока не настроен.');
       $('login-status').textContent = message;
-      $('login-status').classList.toggle('error', failed);
+      $('login-status').classList.toggle('error', failed || Boolean(launchError));
       show('login-status', Boolean(message));
       show('demo', session.demo);
       show('status', false);

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { Client } from 'pg';
+import { verifyTelegramLaunch } from '../telegram-mini.mjs';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 
 const port = '3013';
@@ -35,9 +36,22 @@ if (process.env.GITHUB_ACTIONS === 'true' && database) {
   }
 }
 const dataDir = await mkdtemp(join(tmpdir(), 'mypet-test-'));
+const launchKeys = generateKeyPairSync('ed25519');
+const launchNow = Date.now();
+const launchFields = new URLSearchParams({
+  auth_date: String(Math.floor(launchNow / 1000)), user: JSON.stringify({ id: 123456, first_name: 'Тест' }),
+});
+const launchPayload = '1234:WebAppData\n' + [...launchFields].map(([key, value]) => key + '=' + value).join('\n');
+launchFields.set('signature', sign(null, Buffer.from(launchPayload), launchKeys.privateKey).toString('base64url'));
+const launchData = launchFields.toString();
+assert.equal(verifyTelegramLaunch(launchData, '1234', launchNow, launchKeys.publicKey).id, '123456');
+assert.equal(verifyTelegramLaunch(launchData, '5678', launchNow, launchKeys.publicKey), null);
+assert.equal(verifyTelegramLaunch(launchData, '1234', launchNow + 301_000, launchKeys.publicKey), null);
+assert.equal(verifyTelegramLaunch(launchData.replace('123456', '654321'), '1234', launchNow, launchKeys.publicKey), null);
+assert.equal(verifyTelegramLaunch(launchData + '&user=x', '1234', launchNow, launchKeys.publicKey), null);
 const { publicKey, privateKey } = await generateKeyPair('RS256', { extractable: true });
 const jwk = { ...await exportJWK(publicKey), kid: 'test-key', alg: 'RS256' };
-const fakeToken = (audience) => new SignJWT({ name: 'Telegram fixture', preferred_username: 'mypet_test_fixture' })
+const fakeToken = (audience) => new SignJWT({ id: 123456, name: 'Telegram fixture', preferred_username: 'mypet_test_fixture' })
   .setProtectedHeader({ alg: 'RS256', kid: 'test-key' })
   .setIssuer('https://oauth.telegram.org').setAudience(audience).setSubject('fixture-telegram-user')
   .setIssuedAt().setExpirationTime('5 minutes').sign(privateKey);
@@ -167,6 +181,21 @@ try {
   const replay = await call('/auth/telegram/callback?code=valid&state=' + valid.state, 'GET', valid.cookie);
   assert.equal(replay.headers.get('location'), '/?login=telegram');
 
+  assert.equal((await call('/auth/telegram/mini-app', 'POST', '', { initData: launchData })).status, 401);
+  const telegramAccountDb = database ? new Client({ connectionString: database }) : new DatabaseSync(join(dataDir, 'mypet.sqlite'));
+  if (database) {
+    await telegramAccountDb.connect();
+    try {
+      const match = await telegramAccountDb.query('SELECT telegram_user_id FROM mypet.accounts WHERE owner = $1', ['telegram:fixture-telegram-user']);
+      assert.equal(match.rows[0].telegram_user_id, '123456');
+    } finally { await telegramAccountDb.end(); }
+  } else {
+    try {
+      const match = telegramAccountDb.prepare('SELECT telegram_user_id FROM accounts WHERE owner = ?').get('telegram:fixture-telegram-user');
+      assert.equal(match.telegram_user_id, '123456');
+    } finally { telegramAccountDb.close(); }
+  }
+
   const first = await login();
   const second = await login();
   const pet = { name: 'Луна', species: 'Кошка', weight: 4.2, photo: 'data:image/jpeg;base64,/9j/2Q==' };
@@ -208,7 +237,7 @@ try {
     assert.equal(results.length, 1);
     assert.deepEqual(Object.keys(results[0]).sort(), ['id', 'name', 'provider', 'username']);
     assert.equal(results[0].username, 'mypet_test_fixture');
-    const nameResults = await (await call(searchPath + encodeURIComponent('ИМЯ viewer'), 'GET', ownerCookie)).json();
+    const nameResults = await (await call(searchPath + encodeURIComponent('ИМЯ ' + viewer.email.slice(0, 20)), 'GET', ownerCookie)).json();
     assert.equal(nameResults.length, 1);
     assert.equal(nameResults[0].provider, 'Google');
     assert.equal((await call(sharePath, 'POST', ownerCookie, { recipientId: results[0].id })).status, 204);

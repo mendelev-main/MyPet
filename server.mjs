@@ -3,6 +3,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { openDatabase } from './database.mjs';
+import { telegramUserId, verifyTelegramLaunch } from './telegram-mini.mjs';
 
 const production = process.env.NODE_ENV === 'production';
 const origin = new URL(process.env.APP_ORIGIN || 'http://localhost:3000').origin;
@@ -55,7 +56,7 @@ async function sessionFor(token) {
   return session;
 }
 
-async function startSession(res, cookies, owner, name) {
+async function startSession(res, cookies, owner, name, returnJson = false) {
   const token = nonce();
   const age = 30 * 24 * 60 * 60;
   const now = Date.now();
@@ -63,6 +64,7 @@ async function startSession(res, cookies, owner, name) {
     hash(token), owner, name, now + age * 1000);
   await query(`DELETE FROM ${tables.sessions} WHERE expires <= $1 OR token = $2`, now, hash(cookies.session || ''));
   res.setHeader('Set-Cookie', [cookie('session', token, age), cookie('oauth_state', '', 0), cookie('telegram_oauth_state', '', 0)]);
+  if (returnJson) return json(res, 200, { name });
   redirect(res, '/');
 }
 
@@ -129,7 +131,7 @@ async function telegramIdentity(token, clientId) {
     algorithms: ['RS256'], issuer: telegramIssuer, audience: clientId,
     requiredClaims: ['sub', 'iat', 'exp'], maxTokenAge: '1 hour', clockTolerance: '10 seconds',
   });
-  return { sub: payload.sub, name: payload.name || payload.preferred_username, email: null, username: normalizeTelegramUsername(payload.preferred_username) };
+  return { sub: payload.sub, name: payload.name || payload.preferred_username, email: null, username: normalizeTelegramUsername(payload.preferred_username), telegramId: telegramUserId(payload.id) };
 }
 
 async function oauthLogin(res, url, cookies, id) {
@@ -178,15 +180,29 @@ async function oauthLogin(res, url, cookies, id) {
     if (typeof identity?.sub !== 'string' || !identity.sub || identity.sub.length > 255) return redirect(res, failurePath);
     const owner = id + ':' + identity.sub;
     const name = (typeof identity.name === 'string' ? identity.name.trim().slice(0, 100) : '') || 'Пользователь ' + providerName;
-    await query(`INSERT INTO ${tables.accounts} (owner, email, directory_id, display_name, name_key, telegram_username)
-      VALUES ($1, $2, $3, $4, $5, $6)
+    await query(`INSERT INTO ${tables.accounts} (owner, email, directory_id, display_name, name_key, telegram_username, telegram_user_id)
+      VALUES ($1, $2, $3, $4, $5, $6, $7)
       ON CONFLICT (owner) DO UPDATE SET email = excluded.email, display_name = excluded.display_name,
-        name_key = excluded.name_key, telegram_username = excluded.telegram_username`,
-    owner, identity.email, randomUUID(), name, name.toLowerCase(), identity.username ?? null);
+        name_key = excluded.name_key, telegram_username = excluded.telegram_username,
+        telegram_user_id = COALESCE(excluded.telegram_user_id, accounts.telegram_user_id)`,
+    owner, identity.email, randomUUID(), name, name.toLowerCase(), identity.username ?? null, identity.telegramId ?? null);
     return await startSession(res, cookies, owner, name || 'Пользователь ' + providerName);
   } catch {
     return redirect(res, failurePath);
   }
+}
+
+async function telegramMiniLogin(req, res, cookies) {
+  if (!telegram) throw fail(404, 'Вход через Telegram пока не настроен.');
+  const launch = verifyTelegramLaunch((await body(req))?.initData, providers.telegram.clientId);
+  if (!launch) throw fail(401, 'Закройте и заново откройте My Pet через бота Telegram.');
+  const [account] = await query(`SELECT owner, display_name FROM ${tables.accounts} WHERE telegram_user_id = $1`, launch.id);
+  if (!account) throw fail(409, 'Один раз войдите в My Pet через Telegram во внешнем браузере, затем снова откройте Mini App.');
+  await query(`DELETE FROM ${tables.oauth} WHERE expires <= $1`, Date.now());
+  const [claim] = await query(`INSERT INTO ${tables.oauth} (state, verifier, expires) VALUES ($1, $2, $3)
+    ON CONFLICT (state) DO NOTHING RETURNING state`, hash('mini-app:' + launch.signature), '', launch.expires);
+  if (!claim) throw fail(401, 'Закройте и заново откройте My Pet через бота Telegram.');
+  return startSession(res, cookies, account.owner, account.display_name || 'Пользователь Telegram', true);
 }
 
 function normalizeEmail(value) {
@@ -410,7 +426,7 @@ async function route(req, res) {
           EXISTS (SELECT 1 FROM ${tables.pets}),
           EXISTS (SELECT 1 FROM ${tables.sessions}),
           EXISTS (SELECT 1 FROM ${tables.oauth}),
-          EXISTS (SELECT directory_id FROM ${tables.accounts}),
+          EXISTS (SELECT directory_id, telegram_user_id FROM ${tables.accounts}),
           EXISTS (SELECT full_access FROM ${tables.pet_shares})`);
         return json(res, 200, { ok: true });
       } catch {
@@ -422,6 +438,7 @@ async function route(req, res) {
     const login = /^\/auth\/(google|telegram)(?:\/callback)?$/.exec(path);
     if (login) return oauthLogin(res, url, cookies, login[1]);
   }
+  if (req.method === 'POST' && path === '/auth/telegram/mini-app') return telegramMiniLogin(req, res, cookies);
   if (req.method === 'POST' && path === '/auth/demo' && demo) {
     const previous = await sessionFor(cookies.session);
     if (previous?.owner.startsWith('demo:')) return redirect(res, '/');

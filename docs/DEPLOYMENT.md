@@ -30,3 +30,7 @@ GitHub Actions запускает Harness при push. Успешная пров
 3. Перезапустите выпуск актуального коммита `main` в GitHub Actions или выполните штатный скрипт развёртывания My Pet с его полным SHA. Проверьте появление кнопки и успешный вход через Telegram.
 
 Кнопка появляется при наличии обоих параметров. Вход запрашивает базовый профиль Telegram. Приложение хранит идентификатор с префиксом `telegram:`. Ранее созданная учётная запись Google сохраняется отдельно. [Документация Telegram Login](https://core.telegram.org/bots/telegram-login).
+
+### Telegram Mini App
+
+В настройках Mini App того же бота укажите URL сайта My Pet, например `https://mypet.185-66-71-96.sslip.io/`. Сервер берёт ID бота из `TELEGRAM_CLIENT_ID` и проверяет подпись запуска публичным ключом Telegram. Дополнительный секрет не требуется. После публикации один раз войдите в My Pet через Telegram во внешнем браузере, чтобы сохранить подтверждённый Telegram ID, затем снова откройте приложение кнопкой бота. [Проверка данных запуска Telegram Mini Apps](https://core.telegram.org/bots/webapps#validating-data-for-third-party-use).

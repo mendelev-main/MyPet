@@ -85,6 +85,10 @@ export function openDatabase({ connection, dataDir, production, privateDocker })
         update.run(name, name.trim().toLowerCase(), owner);
       }
     }
+    if (!db.prepare('PRAGMA table_info(accounts)').all().some(column => column.name === 'telegram_user_id')) {
+      db.exec('ALTER TABLE accounts ADD COLUMN telegram_user_id TEXT');
+      db.exec('CREATE UNIQUE INDEX accounts_telegram_user_id ON accounts(telegram_user_id)');
+    }
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');
