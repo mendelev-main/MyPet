@@ -966,14 +966,27 @@ for (const [id, delta] of [['calendar-prev', -1], ['calendar-next', 1]]) {
 }
 renderCalendar();
 
+function detectTelegramMiniApp(parameters) {
+  const launchedHere = parameters.has('tgWebAppData') || parameters.has('tgWebAppPlatform');
+  let isMiniApp = launchedHere;
+  try {
+    if (launchedHere) sessionStorage.setItem('mypet-mini-app', '1');
+    isMiniApp ||= sessionStorage.getItem('mypet-mini-app') === '1';
+  } catch {
+    // The current launch still works in a WebView with storage disabled.
+  }
+  document.body.classList.toggle('telegram-mini-app', isMiniApp);
+}
+
 async function initialize() {
   const finish = beginLoading();
   if (loading.showPopover) loading.setAttribute('popover', 'manual');
   revealLoading();
+  const launchParameters = new URLSearchParams(location.hash.slice(1));
+  detectTelegramMiniApp(launchParameters);
   try {
     let session = await request('/api/session');
     let launchError = '';
-    const launchParameters = new URLSearchParams(location.hash.slice(1));
     const initData = launchParameters.get('tgWebAppData');
     if (initData && session.telegram) {
       history.replaceState(null, '', location.pathname + location.search);

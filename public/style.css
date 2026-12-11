@@ -334,6 +334,12 @@ input, textarea, select {
   backdrop-filter: blur(12px) saturate(1.25);
   box-shadow: inset 0 1px 0 #fff9, 0 7px 23px #1c4f8026;
 }
+.telegram-mini-app .tabs {
+  position: relative; z-index: 2;
+  background: linear-gradient(155deg, #f8fcff, #dceeff);
+  border-color: #fff;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
 .tabs button { touch-action: manipulation; display:grid; gap:3px; justify-items:center; align-content:center; min-height:56px; padding:4px 2px; background:transparent; color:var(--muted); border:0; border-radius:var(--capsule-radius); font-size:11px; font-weight:650; }
 .tabs button[aria-current="page"] { color:#1359a4; background:#d8ecff; }
 .calendar { width: min(100%, 460px); margin: 14px auto 0; padding:14px; border:1px solid var(--line); border-radius:26px; background:#fff; }
@@ -371,7 +377,7 @@ input, textarea, select {
 .crop-controls .actions { gap: 8px; }
 .crop-controls :is(.field-hint, .error) { margin: 0; }
 @media (prefers-reduced-transparency: reduce) {
-  .masthead, .tabs, .glass-surface:not([aria-pressed="true"]) { background: var(--paper); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .masthead, .tabs, .telegram-mini-app .tabs, .glass-surface:not([aria-pressed="true"]) { background: var(--paper); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 
 .share-pet-name { color: var(--muted); font-weight: 650; overflow-wrap: anywhere; }
