@@ -860,7 +860,9 @@ function agendaRow(entry) {
   checkbox.type = 'checkbox';
   checkbox.checked = Boolean(entry.actualTime);
   checkbox.setAttribute('aria-label', 'Выполнено: ' + entry.name + ', ' + entry.pet.name + ', ' + entry.time);
-  checkLabel.append(checkbox, 'Выполнено');
+  const checkmark = element('span', '', 'agenda-checkmark');
+  checkmark.setAttribute('aria-hidden', 'true');
+  checkLabel.append('Выполнено', checkbox, checkmark);
   const actualLabel = element('label', 'Фактическое время');
   const actual = element('input');
   actual.type = 'time';
@@ -898,12 +900,9 @@ function agendaRow(entry) {
       actual.value = '';
       if (entry.actualTime) save(null);
       else status.textContent = '';
-    } else if (entry.day === todayInput()) {
+    } else {
       actual.value = localTime();
       save(actual.value);
-    } else {
-      actual.focus();
-      status.textContent = 'Укажите фактическое время.';
     }
   };
   actual.onchange = () => {
@@ -959,8 +958,9 @@ async function initialize() {
   revealLoading();
   try {
     const session = await request('/api/session');
-    const failed = new URLSearchParams(location.search).has('login');
-    const failureMessage = 'Не удалось войти через Google. Попробуйте ещё раз.';
+    const loginError = new URLSearchParams(location.search).get('login');
+    const failed = Boolean(loginError);
+    const failureMessage = 'Не удалось войти через ' + (loginError === 'telegram' ? 'Telegram' : 'Google') + '. Попробуйте ещё раз.';
     if (session.name) {
       $('username').textContent = session.name;
       show('login-header', false);
@@ -974,7 +974,8 @@ async function initialize() {
     } else {
       show('login-header');
       $('google').disabled = !session.google;
-      const message = failed ? failureMessage : session.google ? '' : 'Вход через Google пока не настроен.';
+      show('telegram-login', session.telegram);
+      const message = failed ? failureMessage : (session.google || session.telegram) ? '' : 'Вход пока не настроен.';
       $('login-status').textContent = message;
       $('login-status').classList.toggle('error', failed);
       show('login-status', Boolean(message));

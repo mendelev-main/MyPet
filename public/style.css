@@ -498,8 +498,8 @@ input, textarea, select {
 .agenda-entry .therapy-entry-head strong { overflow-wrap: anywhere; }
 .agenda-entry .therapy-line { font-size: 12px; }
 .agenda-controls {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 112px), 1fr));
-  align-items: end; gap: 6px; margin-top: 2px;
+  display: grid; grid-template-columns: minmax(0, 1fr);
+  gap: 6px; margin-top: 2px;
 }
 .agenda-controls label { min-width: 0; grid-template-columns: minmax(0, 1fr); font-size: 12px; }
 .agenda-controls input[type="time"] {
@@ -507,3 +507,24 @@ input, textarea, select {
   -webkit-appearance: none; appearance: none; padding: 6px;
 }
 .agenda-status:empty { display: none; }
+
+.telegram-signin {
+  width: 100%; min-height: 52px; margin-top: 8px; gap: 10px;
+  color: #15598d; border-color: #9dc9ed; background: #e2f2ff;
+}
+.agenda-controls .share-option { position: relative; justify-content: space-between; cursor: pointer; }
+.agenda-controls .share-option input {
+  position: absolute; inset: 0 0 0 auto; align-self: center;
+  width: 26px; height: 26px; opacity: 0; cursor: pointer;
+}
+.agenda-controls .agenda-checkmark {
+  display: grid; width: 26px; height: 26px; place-items: center;
+  border: 1px solid #90bce3; border-radius: 9px; background: #e8f4ff;
+  pointer-events: none;
+}
+.agenda-controls input:checked + .agenda-checkmark { background: var(--blue); border-color: var(--blue); }
+.agenda-controls input:checked + .agenda-checkmark::after {
+  content: ''; width: 9px; height: 5px; border: solid #fff; border-width: 0 0 2px 2px; transform: translateY(-1px) rotate(-45deg);
+}
+.agenda-controls input:focus-visible + .agenda-checkmark { outline: 3px solid var(--blue); outline-offset: 2px; }
+.agenda-controls input:disabled + .agenda-checkmark { opacity: .65; }

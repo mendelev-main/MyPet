@@ -22,3 +22,11 @@ GitHub Actions запускает Harness при push. Успешная пров
 ## Проверки хранения
 
 `npm run test:storage` проверяет SQLite. Для той же проверки PostgreSQL задайте `TEST_DATABASE_URL` временной локальной базы с применённой миграцией и прикладной ролью. GitHub Actions запускает оба сценария.
+
+## Вход через Telegram
+
+1. В [@BotFather](https://t.me/BotFather) откройте бота проекта, раздел **Login Widget**. В Allowed URLs добавьте URI `APP_ORIGIN/auth/telegram/callback`. Оставьте подпись RS256.
+2. Через `sudoedit /opt/mypet/app.env` задайте `TELEGRAM_CLIENT_ID` и `TELEGRAM_CLIENT_SECRET` из Login Widget. Сохраните режим файла `0600`. Используйте секрет OpenID Connect из Login Widget, токен Bot API здесь не используется.
+3. Перезапустите выпуск актуального коммита `main` в GitHub Actions или выполните штатный скрипт развёртывания My Pet с его полным SHA. Проверьте появление кнопки и успешный вход через Telegram.
+
+Кнопка появляется при наличии обоих параметров. Вход запрашивает базовый профиль Telegram. Приложение хранит идентификатор с префиксом `telegram:`. Ранее созданная учётная запись Google сохраняется отдельно. [Документация Telegram Login](https://core.telegram.org/bots/telegram-login).

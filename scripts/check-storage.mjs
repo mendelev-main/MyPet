@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { Client } from 'pg';
+import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 
 const port = '3013';
 const origin = 'http://127.0.0.1:' + port;
@@ -34,10 +35,39 @@ if (process.env.GITHUB_ACTIONS === 'true' && database) {
   }
 }
 const dataDir = await mkdtemp(join(tmpdir(), 'mypet-test-'));
-const server = spawn(process.execPath, ['server.mjs'], {
+const { publicKey, privateKey } = await generateKeyPair('RS256', { extractable: true });
+const jwk = { ...await exportJWK(publicKey), kid: 'test-key', alg: 'RS256' };
+const fakeToken = (audience) => new SignJWT({ name: 'Telegram fixture' })
+  .setProtectedHeader({ alg: 'RS256', kid: 'test-key' })
+  .setIssuer('https://oauth.telegram.org').setAudience(audience).setSubject('fixture-telegram-user')
+  .setIssuedAt().setExpirationTime('5 minutes').sign(privateKey);
+const fetchFixture = join(dataDir, 'fetch-fixture.mjs');
+await writeFile(fetchFixture, `
+  const fetchReal = globalThis.fetch;
+  globalThis.fetch = (input, options) => {
+    const url = String(input);
+    if (url === 'https://oauth.telegram.org/.well-known/jwks.json') {
+      return Promise.resolve(Response.json({ keys: ${JSON.stringify([jwk])} }));
+    }
+    if (url === 'https://oauth.telegram.org/token') {
+      const expected = 'Basic ' + Buffer.from('1234:test-telegram-secret').toString('base64');
+      if (options.headers.Authorization !== expected || !options.body.get('code_verifier') ||
+          options.body.get('redirect_uri') !== ${JSON.stringify(origin + '/auth/telegram/callback')}) {
+        return Promise.resolve(new Response(null, { status: 400 }));
+      }
+      return Promise.resolve(Response.json({
+        id_token: options.body.get('code') === 'valid' ? ${JSON.stringify(await fakeToken('1234'))} :
+          ${JSON.stringify(await fakeToken('5678'))},
+      }));
+    }
+    return fetchReal(input, options);
+  };
+`);
+const server = spawn(process.execPath, ['--import', fetchFixture, 'server.mjs'], {
   env: {
     ...process.env, HOST: '127.0.0.1', PORT: port, APP_ORIGIN: origin,
     NODE_ENV: 'test', DATA_DIR: dataDir, DATABASE_URL: database, DEMO_ENABLED: 'true',
+    TELEGRAM_CLIENT_ID: '1234', TELEGRAM_CLIENT_SECRET: 'test-telegram-secret',
     GOOGLE_CLIENT_ID: 'test-oauth-client', GOOGLE_CLIENT_SECRET: 'test-oauth-secret',
   },
   stdio: ['ignore', 'ignore', 'inherit'],
@@ -111,6 +141,31 @@ try {
   assert.equal(declined.status, 303);
   assert.equal(declined.headers.get('location'), '/?login=failed');
 
+
+  assert.equal((await (await call('/api/session')).json()).telegram, true);
+  async function telegramAuthorization() {
+    const response = await call('/auth/telegram');
+    assert.equal(response.status, 303);
+    const url = new URL(response.headers.get('location'));
+    assert.equal(url.origin + url.pathname, 'https://oauth.telegram.org/auth');
+    assert.equal(url.searchParams.get('redirect_uri'), origin + '/auth/telegram/callback');
+    assert.equal(url.searchParams.get('scope'), 'openid profile');
+    assert.equal(url.searchParams.get('code_challenge_method'), 'S256');
+    const state = url.searchParams.get('state');
+    const cookie = response.headers.getSetCookie()[0].split(';')[0];
+    assert.equal(cookie, 'telegram_oauth_state=' + state);
+    return { state, cookie };
+  }
+  const rejected = await telegramAuthorization();
+  const invalidTelegram = await call('/auth/telegram/callback?code=invalid&state=' + rejected.state, 'GET', rejected.cookie);
+  assert.equal(invalidTelegram.headers.get('location'), '/?login=telegram');
+  const valid = await telegramAuthorization();
+  const redirect = await call('/auth/telegram/callback?code=valid&state=' + valid.state, 'GET', valid.cookie);
+  assert.equal(redirect.headers.get('location'), '/');
+  const telegramSession = redirect.headers.getSetCookie()[0].split(';')[0];
+  assert.equal((await (await call('/api/session', 'GET', telegramSession)).json()).name, 'Telegram fixture');
+  const replay = await call('/auth/telegram/callback?code=valid&state=' + valid.state, 'GET', valid.cookie);
+  assert.equal(replay.headers.get('location'), '/?login=telegram');
 
   const first = await login();
   const second = await login();

@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { openDatabase } from './database.mjs';
 
 const production = process.env.NODE_ENV === 'production';
@@ -8,10 +9,22 @@ const origin = new URL(process.env.APP_ORIGIN || 'http://localhost:3000').origin
 if (production && !origin.startsWith('https://')) throw new Error('An HTTPS APP_ORIGIN is required in production');
 const port = Number(process.env.PORT || 3000);
 const demo = !production && process.env.DEMO_ENABLED === 'true';
-const clientId = process.env.GOOGLE_CLIENT_ID;
-const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
-const google = Boolean(clientId && clientSecret);
-const redirectUri = origin + '/auth/google/callback';
+const telegramIssuer = 'https://oauth.telegram.org';
+const telegramKeys = createRemoteJWKSet(new URL(telegramIssuer + '/.well-known/jwks.json'));
+const providers = {
+  google: {
+    clientId: process.env.GOOGLE_CLIENT_ID, clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+    authorize: 'https://accounts.google.com/o/oauth2/v2/auth', token: 'https://oauth2.googleapis.com/token',
+    scope: 'openid profile email', cookie: 'oauth_state',
+  },
+  telegram: {
+    clientId: process.env.TELEGRAM_CLIENT_ID, clientSecret: process.env.TELEGRAM_CLIENT_SECRET,
+    authorize: telegramIssuer + '/auth', token: telegramIssuer + '/token',
+    scope: 'openid profile', cookie: 'telegram_oauth_state',
+  },
+};
+const google = Boolean(providers.google.clientId && providers.google.clientSecret);
+const telegram = /^[0-9]+$/.test(providers.telegram.clientId || '') && Boolean(providers.telegram.clientSecret);
 const secure = origin.startsWith('https:') ? '; Secure' : '';
 const { query, schema, petOrder, mergePetData, appendVaccination, setTherapy, setTherapyMark } = openDatabase({
   connection: process.env.DATABASE_URL,
@@ -49,7 +62,7 @@ async function startSession(res, cookies, owner, name) {
   await query(`INSERT INTO ${tables.sessions} (token, owner, name, expires) VALUES ($1, $2, $3, $4)`,
     hash(token), owner, name, now + age * 1000);
   await query(`DELETE FROM ${tables.sessions} WHERE expires <= $1 OR token = $2`, now, hash(cookies.session || ''));
-  res.setHeader('Set-Cookie', [cookie('session', token, age), cookie('oauth_state', '', 0)]);
+  res.setHeader('Set-Cookie', [cookie('session', token, age), cookie('oauth_state', '', 0), cookie('telegram_oauth_state', '', 0)]);
   redirect(res, '/');
 }
 
@@ -98,53 +111,78 @@ function petData(input) {
   return pet;
 }
 
-async function googleLogin(res, url, cookies) {
-  if (!google) throw fail(404, 'Вход через Google пока не настроен.');
-  if (url.pathname === '/auth/google') {
+async function googleIdentity(token) {
+  if (typeof token.access_token !== 'string' || !token.access_token) return null;
+  const response = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+    headers: { Authorization: 'Bearer ' + token.access_token },
+    signal: AbortSignal.timeout(10_000),
+    redirect: 'error',
+  });
+  if (!response.ok) return null;
+  const claims = await response.json();
+  return { sub: claims.sub, name: claims.name, email: claims.email_verified === true ? normalizeEmail(claims.email) : null };
+}
+
+async function telegramIdentity(token, clientId) {
+  if (typeof token.id_token !== 'string') return null;
+  const { payload } = await jwtVerify(token.id_token, telegramKeys, {
+    algorithms: ['RS256'], issuer: telegramIssuer, audience: clientId,
+    requiredClaims: ['sub', 'iat', 'exp'], maxTokenAge: '1 hour', clockTolerance: '10 seconds',
+  });
+  return { sub: payload.sub, name: payload.name || payload.preferred_username, email: null };
+}
+
+async function oauthLogin(res, url, cookies, id) {
+  const available = id === 'google' ? google : telegram;
+  const providerName = id === 'google' ? 'Google' : 'Telegram';
+  if (!available) throw fail(404, 'Вход через ' + providerName + ' пока не настроен.');
+  const provider = providers[id];
+  const redirectUri = origin + '/auth/' + id + '/callback';
+  const failurePath = id === 'google' ? '/?login=failed' : '/?login=telegram';
+  // Keep the deployed Google state keys compatible during an in-flight sign-in.
+  const keyForState = (state) => hash(id === 'google' ? state : id + ':' + state);
+  if (!url.pathname.endsWith('/callback')) {
     const state = nonce();
     const verifier = nonce();
     const now = Date.now();
     await query(`DELETE FROM ${tables.oauth} WHERE expires <= $1`, now);
-    await query(`INSERT INTO ${tables.oauth} (state, verifier, expires) VALUES ($1, $2, $3)`, hash(state), verifier, now + 600_000);
-    res.setHeader('Set-Cookie', cookie('oauth_state', state, 600));
-    const authorizationParams = new URLSearchParams({
-      client_id: clientId, redirect_uri: redirectUri, response_type: 'code', scope: 'openid profile email',
+    await query(`INSERT INTO ${tables.oauth} (state, verifier, expires) VALUES ($1, $2, $3)`, keyForState(state), verifier, now + 600_000);
+    res.setHeader('Set-Cookie', cookie(provider.cookie, state, 600));
+    const parameters = new URLSearchParams({
+      client_id: provider.clientId, redirect_uri: redirectUri, response_type: 'code', scope: provider.scope,
       state, code_challenge_method: 'S256', code_challenge: hash(verifier),
     });
-    return redirect(res, 'https://accounts.google.com/o/oauth2/v2/auth?' + authorizationParams);
+    return redirect(res, provider.authorize + '?' + parameters);
   }
 
-  res.setHeader('Set-Cookie', cookie('oauth_state', '', 0));
+  res.setHeader('Set-Cookie', cookie(provider.cookie, '', 0));
   const state = url.searchParams.get('state');
   const code = url.searchParams.get('code');
-  if (!state || state !== cookies.oauth_state) return redirect(res, '/?login=failed');
-  const [flow] = await query(`DELETE FROM ${tables.oauth} WHERE state = $1 RETURNING verifier, expires`, hash(state));
-  if (!code || !flow || flow.expires <= Date.now()) return redirect(res, '/?login=failed');
+  if (!state || state !== cookies[provider.cookie]) return redirect(res, failurePath);
+  const [flow] = await query(`DELETE FROM ${tables.oauth} WHERE state = $1 RETURNING verifier, expires`, keyForState(state));
+  if (!code || !flow || flow.expires <= Date.now()) return redirect(res, failurePath);
   try {
-    const token = await fetch('https://oauth2.googleapis.com/token', {
-      method: 'POST',
-      body: new URLSearchParams({
-        client_id: clientId, client_secret: clientSecret, code, redirect_uri: redirectUri,
-        code_verifier: flow.verifier, grant_type: 'authorization_code',
-      }),
-      signal: AbortSignal.timeout(10_000),
+    const parameters = new URLSearchParams({
+      client_id: provider.clientId, code, redirect_uri: redirectUri,
+      code_verifier: flow.verifier, grant_type: 'authorization_code',
     });
-    if (!token.ok) return redirect(res, '/?login=failed');
-    const { access_token: accessToken } = await token.json();
-    if (!accessToken) return redirect(res, '/?login=failed');
-    const profile = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
-      headers: { Authorization: 'Bearer ' + accessToken },
-      signal: AbortSignal.timeout(10_000),
+    const headers = {};
+    if (id === 'google') parameters.set('client_secret', provider.clientSecret);
+    else headers.Authorization = 'Basic ' + Buffer.from(provider.clientId + ':' + provider.clientSecret).toString('base64');
+    const response = await fetch(provider.token, {
+      method: 'POST', headers, body: parameters, signal: AbortSignal.timeout(10_000), redirect: 'error',
     });
-    if (!profile.ok) return redirect(res, '/?login=failed');
-    const { sub, name, email, email_verified: verified } = await profile.json();
-    if (typeof sub !== 'string' || !sub) return redirect(res, '/?login=failed');
-    const owner = 'google:' + sub;
+    if (!response.ok) return redirect(res, failurePath);
+    const token = await response.json();
+    const identity = await (id === 'google' ? googleIdentity(token) : telegramIdentity(token, provider.clientId));
+    if (typeof identity?.sub !== 'string' || !identity.sub || identity.sub.length > 255) return redirect(res, failurePath);
+    const owner = id + ':' + identity.sub;
     await query(`INSERT INTO ${tables.accounts} (owner, email) VALUES ($1, $2)
-      ON CONFLICT (owner) DO UPDATE SET email = excluded.email`, owner, verified === true ? normalizeEmail(email) : null);
-    return await startSession(res, cookies, owner, name || 'Пользователь Google');
+      ON CONFLICT (owner) DO UPDATE SET email = excluded.email`, owner, identity.email);
+    const name = typeof identity.name === 'string' ? identity.name.trim().slice(0, 100) : '';
+    return await startSession(res, cookies, owner, name || 'Пользователь ' + providerName);
   } catch {
-    return redirect(res, '/?login=failed');
+    return redirect(res, failurePath);
   }
 }
 
@@ -337,7 +375,8 @@ async function route(req, res) {
     }
     const asset = assets.get(path);
     if (asset) return res.writeHead(200, { 'Content-Type': asset.type }).end(asset.body);
-    if (path === '/auth/google' || path === '/auth/google/callback') return googleLogin(res, url, cookies);
+    const login = /^\/auth\/(google|telegram)(?:\/callback)?$/.exec(path);
+    if (login) return oauthLogin(res, url, cookies, login[1]);
   }
   if (req.method === 'POST' && path === '/auth/demo' && demo) {
     const previous = await sessionFor(cookies.session);
@@ -352,7 +391,7 @@ async function route(req, res) {
 
   const session = await sessionFor(cookies.session);
   if (req.method === 'GET' && path === '/api/session') {
-    return json(res, 200, { name: session?.name ?? null, demo, google });
+    return json(res, 200, { name: session?.name ?? null, demo, google, telegram });
   }
   const shares = /^\/api\/pets\/([0-9a-f-]{36})\/shares(?:\/([0-9a-f-]{36}))?$/.exec(path);
   if (shares && (shares[2] ? ['PUT', 'DELETE'].includes(req.method) : ['GET', 'POST'].includes(req.method))) {
