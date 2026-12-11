@@ -476,10 +476,18 @@ input, textarea, select {
   .therapy-form .therapy-date-field { grid-column: 1 / -1; }
   #therapy-times { grid-template-columns: minmax(0, 1fr); }
 }
-.therapy-entry { gap: 6px; }
+.therapy-entry { position: relative; gap: 6px; }
 .therapy-entry-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; justify-content: space-between; }
 .therapy-entry-head .therapy-pill { border-radius: var(--capsule-radius); padding: 3px 8px; background: #dceeff; color: #174f84; font-size: 12px; }
 .therapy-line { display: flex; align-items: center; gap: 5px; }
 .therapy-line .nav-icon { width: 15px; height: 15px; color: var(--blue); }
 .therapy-entry .therapy-instructions { margin: 0; font-size: 13px; }
-.therapy-entry button { justify-self: start; margin-top: 3px; font-size: 13px; }
+.therapy-editable:hover { border-color: #9dc9ed; }
+.therapy-open {
+  display: block; min-height: 0; padding: 0; border: 0; background: transparent;
+  font: inherit; text-align: left; overflow-wrap: anywhere;
+}
+.therapy-open:hover { box-shadow: none; }
+.therapy-open::after { content: ''; position: absolute; inset: 0; border-radius: 16px; }
+.therapy-open:focus-visible { outline: none; }
+.therapy-open:focus-visible::after { outline: 3px solid var(--blue); outline-offset: -2px; }

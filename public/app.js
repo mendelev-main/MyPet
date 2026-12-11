@@ -345,10 +345,21 @@ function renderTherapy() {
   const rows = records.map(([id, record]) => {
     const row = element('li', '', 'glass-surface vaccine-entry therapy-entry');
     const header = element('div', '', 'therapy-entry-head');
-    header.append(element('strong', record.name), element('span', therapyStatus(record, today), 'therapy-pill'));
+    const name = element('strong', record.name);
+    if (editable) {
+      const open = element('button', record.name, 'therapy-open');
+      open.type = 'button';
+      open.id = 'therapy-entry-' + id;
+      open.setAttribute('aria-label', 'Редактировать препарат: ' + record.name);
+      open.onclick = () => openTherapyForm(id, record);
+      name.replaceChildren(open);
+      row.classList.add('therapy-editable');
+    }
+    header.append(name, element('span', therapyStatus(record, today), 'therapy-pill'));
+    if (!record.endOn && record.startOn > today) header.append(element('span', 'Постоянный приём', 'therapy-pill'));
     const dates = record.endOn
       ? 'С ' + formatPetDate(record.startOn) + ' по ' + formatPetDate(record.endOn)
-      : 'С ' + formatPetDate(record.startOn) + ' · без даты окончания';
+      : 'С ' + formatPetDate(record.startOn);
     const period = element('span', '', 'therapy-line');
     period.append($('stat-age-icon').content.cloneNode(true), dates);
     const schedule = element('span', '', 'therapy-line');
@@ -358,13 +369,6 @@ function renderTherapy() {
     const usage = [record.dose, record.method, mealLabels[record.meal]].filter(Boolean).join(' · ');
     if (usage) row.append(element('span', usage));
     if (record.instructions) row.append(element('p', record.instructions, 'therapy-instructions'));
-    if (editable) {
-      const edit = element('button', 'Редактировать');
-      edit.type = 'button';
-      edit.setAttribute('aria-label', 'Редактировать препарат: ' + record.name);
-      edit.onclick = () => openTherapyForm(id, record);
-      row.append(edit);
-    }
     return row;
   });
   const active = records.filter(([, record]) => record.startOn <= today && (!record.endOn || record.endOn >= today)).length;
@@ -383,7 +387,7 @@ $('add-therapy').onclick = () => openTherapyForm();
 $('therapy-cancel').onclick = () => {
   show('therapy-form', false);
   setTherapyStatus('');
-  $('add-therapy').focus();
+  ($('therapy-entry-' + therapyId) || $('add-therapy')).focus();
 };
 therapyFrequency.oninput = () => {
   if (therapyFrequency.validity.valid) syncTherapyTimes(Number(therapyFrequency.value));
@@ -407,7 +411,7 @@ therapyForm.onsubmit = async (event) => {
     show('therapy-form', false);
     renderTherapy();
     setTherapyStatus('Препарат сохранён.');
-    $('add-therapy').focus();
+    ($('therapy-entry-' + therapyId) || $('add-therapy')).focus();
   } catch (error) {
     if (selectedPet === pet) setTherapyStatus(error.message, true);
   } finally {
