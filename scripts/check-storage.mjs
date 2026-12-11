@@ -163,6 +163,20 @@ try {
     assert.equal(cards[0].shared, true);
     assert.equal((await call(path, 'PUT', viewerCookie, pet)).status, 404);
     assert.equal((await call(path, 'DELETE', viewerCookie)).status, 404);
+    const vaccineId = randomUUID();
+    const vaccinePath = path + '/vaccinations/';
+    const vaccine = { name: 'Тестовая вакцина', givenOn: '2024-01-31', validityMonths: 1 };
+    assert.equal((await call(vaccinePath + vaccineId, 'PUT', viewerCookie, vaccine)).status, 404);
+    assert.equal((await call(vaccinePath + vaccineId, 'PUT', ownerCookie, { ...vaccine, validityMonths: 0 })).status, 400);
+    const vaccination = await call(vaccinePath + vaccineId, 'PUT', ownerCookie, vaccine);
+    assert.equal(vaccination.status, 200);
+    assert.equal((await vaccination.json())[vaccineId].dueOn, '2024-02-29');
+    const renew = { ...vaccine, givenOn: '2024-02-29', previousId: vaccineId };
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const completed = await call(vaccinePath + randomUUID(), 'PUT', ownerCookie, renew);
+      assert.equal(completed.status, 200);
+      assert.equal(Object.keys(await completed.json()).length, 2);
+    }
     const revokePath = sharePath + '/' + members[0].id;
     assert.equal((await call(revokePath, 'PUT', viewerCookie, { fullAccess: true })).status, 404);
     assert.equal((await call(revokePath, 'DELETE', viewerCookie)).status, 404);
@@ -171,6 +185,9 @@ try {
     assert.equal((await (await call('/api/pets', 'GET', viewerCookie)).json())[0].fullAccess, true);
     assert.equal((await call(path, 'PUT', viewerCookie, { ...pet, weight: 5 })).status, 200);
     assert.equal((await (await call('/api/pets', 'GET', ownerCookie)).json())[0].weight, 5);
+    const afterEdit = (await (await call('/api/pets', 'GET', viewerCookie)).json())[0];
+    assert.equal(Object.keys(afterEdit.vaccinations).length, 2);
+    assert.equal((await call(vaccinePath + randomUUID(), 'PUT', viewerCookie, { ...vaccine, name: 'Другая вакцина' })).status, 200);
     assert.equal((await call(sharePath, 'POST', viewerCookie, { email: owner.email, fullAccess: true })).status, 400);
     assert.equal((await call(sharePath, 'POST', viewerCookie, { email: guest.email, fullAccess: true })).status, 204);
     const delegated = await (await call(sharePath, 'GET', viewerCookie)).json();

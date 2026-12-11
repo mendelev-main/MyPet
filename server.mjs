@@ -13,7 +13,7 @@ const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
 const google = Boolean(clientId && clientSecret);
 const redirectUri = origin + '/auth/google/callback';
 const secure = origin.startsWith('https:') ? '; Secure' : '';
-const { query, schema, petOrder } = openDatabase({
+const { query, schema, petOrder, mergePetData, appendVaccination } = openDatabase({
   connection: process.env.DATABASE_URL,
   dataDir: process.env.DATA_DIR || 'data',
   production,
@@ -207,6 +207,51 @@ async function sharePet(req, res, session, petId, shareId) {
   return res.writeHead(204).end();
 }
 
+function vaccinationData(input) {
+  const name = typeof input?.name === 'string' ? input.name.trim() : '';
+  const givenOn = input?.givenOn;
+  const validityMonths = input?.validityMonths;
+  const date = typeof givenOn === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(givenOn)
+    ? new Date(givenOn + 'T00:00:00Z') : new Date(NaN);
+  const latest = new Date(Date.now() + 14 * 3_600_000).toISOString().slice(0, 10);
+  if (!name || name.length > 100) throw fail(400, 'Укажите название вакцины до 100 символов.');
+  if (!Number.isFinite(+date) || date.toISOString().slice(0, 10) !== givenOn || givenOn < '1900-01-01' || givenOn > latest) {
+    throw fail(400, 'Укажите корректную дату прививки.');
+  }
+  if (!Number.isInteger(validityMonths) || validityMonths < 1 || validityMonths > 120) {
+    throw fail(400, 'Укажите срок действия от 1 до 120 месяцев.');
+  }
+  const day = date.getUTCDate();
+  date.setUTCDate(1);
+  date.setUTCMonth(date.getUTCMonth() + validityMonths);
+  const lastDay = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
+  date.setUTCDate(Math.min(day, lastDay));
+  return { name, givenOn, validityMonths, dueOn: date.toISOString().slice(0, 10) };
+}
+
+async function addVaccination(req, res, session, petId, vaccinationId) {
+  if (!session) throw fail(401, 'Войдите в личный кабинет.');
+  const input = await body(req);
+  const vaccine = vaccinationData(input);
+  if (input.previousId !== undefined) {
+    if (typeof input.previousId !== 'string' || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(input.previousId)) {
+      throw fail(400, 'Не удалось определить предыдущее напоминание.');
+    }
+    const [existing] = await query(`SELECT p.data FROM ${tables.pets} p WHERE p.id = $1 AND ${fullPetAccess('$2')}`, petId, session.owner);
+    if (!existing) throw fail(404, 'Карточка не найдена.');
+    const data = typeof existing.data === 'string' ? JSON.parse(existing.data) : existing.data;
+    const previous = data.vaccinations?.[input.previousId];
+    if (!previous || vaccine.givenOn < previous.givenOn) throw fail(400, 'Дата новой прививки должна быть не раньше предыдущей.');
+    const key = createHash('sha256').update('vaccination:' + input.previousId).digest('hex').slice(0, 32);
+    vaccinationId = key.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
+  }
+  const [updated] = await query(`UPDATE ${tables.pets} AS p SET data = ${appendVaccination}
+    WHERE p.id = $1 AND ${fullPetAccess('$2')} RETURNING data`, petId, session.owner, vaccinationId, JSON.stringify(vaccine));
+  if (!updated) throw fail(404, 'Карточка не найдена.');
+  const data = typeof updated.data === 'string' ? JSON.parse(updated.data) : updated.data;
+  return json(res, 200, data.vaccinations ?? {});
+}
+
 async function route(req, res) {
   const url = new URL(req.url, origin);
   const { pathname: path } = url;
@@ -249,6 +294,8 @@ async function route(req, res) {
   if (shares && (shares[2] ? ['PUT', 'DELETE'].includes(req.method) : ['GET', 'POST'].includes(req.method))) {
     return sharePet(req, res, session, shares[1], shares[2]);
   }
+  const vaccination = /^\/api\/pets\/([0-9a-f-]{36})\/vaccinations\/([0-9a-f-]{36})$/.exec(path);
+  if (vaccination && req.method === 'PUT') return addVaccination(req, res, session, vaccination[1], vaccination[2]);
   if (path === '/api/pets' && ['GET', 'POST'].includes(req.method)) {
     if (!session) throw fail(401, 'Войдите в личный кабинет.');
     if (req.method === 'GET') {
@@ -275,7 +322,7 @@ async function route(req, res) {
       return res.writeHead(204).end();
     }
     const pet = petData(await body(req));
-    const [updated] = await query(`UPDATE ${tables.pets} AS p SET data = $1 WHERE p.id = $2 AND ${fullPetAccess('$3')} RETURNING id`, JSON.stringify(pet), id, session.owner);
+    const [updated] = await query(`UPDATE ${tables.pets} AS p SET data = ${mergePetData} WHERE p.id = $2 AND ${fullPetAccess('$3')} RETURNING id`, JSON.stringify(pet), id, session.owner);
     if (!updated) throw fail(404, 'Карточка не найдена.');
     return json(res, 200, { id, ...pet });
   }

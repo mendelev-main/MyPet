@@ -156,6 +156,134 @@ detail.addEventListener('cancel', (event) => {
   detailMore.focus();
 });
 
+const vaccineForm = $('vaccine-form');
+const canManagePet = (pet) => !pet.shared || pet.fullAccess;
+let vaccineDraftId;
+let previousVaccinationId;
+let vaccineBusy = false;
+
+function todayInput() {
+  const now = new Date();
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+}
+
+function vaccineDate(value) {
+  return dateFormat.format(new Date(value + 'T00:00:00Z'));
+}
+
+function setVaccineStatus(message, error = false) {
+  $('vaccine-status').textContent = message;
+  $('vaccine-status').classList.toggle('error', error);
+  show('vaccine-status', Boolean(message));
+}
+
+function closeVaccineForm() {
+  show('vaccine-form', false);
+  for (const checkbox of $('vaccine-reminders').querySelectorAll('input')) checkbox.checked = false;
+}
+
+function openVaccineForm(record, recordId) {
+  if (vaccineBusy) return;
+  vaccineDraftId = crypto.randomUUID();
+  previousVaccinationId = recordId;
+  vaccineForm.reset();
+  $('vaccine-date').value = $('vaccine-date').max = todayInput();
+  $('vaccine-date').min = record?.givenOn || '1900-01-01';
+  $('vaccine-name').value = record?.name || '';
+  $('vaccine-period').value = record?.validityMonths || '';
+  setVaccineStatus('');
+  show('vaccine-form');
+  $(record ? 'vaccine-date' : 'vaccine-name').focus();
+}
+
+function renderVaccines() {
+  const entries = Object.entries(selectedPet.vaccinations ?? {}).sort(([, first], [, second]) =>
+    second.givenOn.localeCompare(first.givenOn) || second.dueOn.localeCompare(first.dueOn));
+  const names = new Set();
+  const next = [];
+  const today = todayInput();
+  const editable = canManagePet(selectedPet);
+  const history = entries.map(([id, record]) => {
+    const row = element('li', '', 'glass-surface vaccine-entry');
+    row.append(element('strong', record.name),
+      element('span', 'Сделана ' + vaccineDate(record.givenOn)),
+      element('span', 'Действует до ' + vaccineDate(record.dueOn) + ' · ' + monthFormat.format(record.validityMonths)));
+    const normalized = record.name.toLocaleLowerCase('ru').replace(/\s+/g, ' ');
+    if (!names.has(normalized)) {
+      names.add(normalized);
+      next.push({ id, record });
+    }
+    return row;
+  });
+  const reminders = next.sort((a, b) => a.record.dueOn.localeCompare(b.record.dueOn)).map(({ id, record }) => {
+    const row = element('li', '', 'glass-surface vaccine-entry');
+    const dueLabel = record.dueOn < today ? 'Просрочено' : record.dueOn === today ? 'Сегодня' : 'Следующая прививка';
+    row.append(element('strong', record.name), element('span', dueLabel + ' · ' + vaccineDate(record.dueOn)));
+    if (editable) {
+      const label = element('label', '', 'share-option');
+      const check = element('input');
+      check.type = 'checkbox';
+      check.setAttribute('aria-label', 'Отметить выполненной: ' + record.name);
+      check.onchange = () => {
+        if (!check.checked) {
+          closeVaccineForm();
+          return;
+        }
+        closeVaccineForm();
+        check.checked = true;
+        openVaccineForm(record, id);
+      };
+      label.append(check, 'Выполнено');
+      row.append(label);
+    }
+    return row;
+  });
+  $('vaccine-history').replaceChildren(...history);
+  $('vaccine-reminders').replaceChildren(...reminders);
+  $('vaccines-summary').textContent = next.length ? 'Следующая: ' + vaccineDate(next[0].record.dueOn) : 'Нет записей';
+  show('vaccine-history-empty', !history.length);
+  show('vaccine-reminders-empty', !reminders.length);
+  show('add-vaccine', editable);
+}
+
+$('open-vaccines').onclick = () => {
+  const open = $('vaccines').hidden;
+  show('vaccines', open);
+  $('open-vaccines').setAttribute('aria-expanded', String(open));
+};
+$('add-vaccine').onclick = () => {
+  closeVaccineForm();
+  openVaccineForm();
+};
+$('vaccine-cancel').onclick = () => {
+  closeVaccineForm();
+  $('add-vaccine').focus();
+};
+vaccineForm.onsubmit = async (event) => {
+  event.preventDefault();
+  if (vaccineBusy) return;
+  const pet = selectedPet;
+  const data = Object.fromEntries(new FormData(vaccineForm));
+  data.validityMonths = Number(data.validityMonths);
+  if (previousVaccinationId) data.previousId = previousVaccinationId;
+  vaccineBusy = true;
+  $('vaccine-save').disabled = $('vaccine-cancel').disabled = true;
+  setVaccineStatus('');
+  try {
+    pet.vaccinations = await request('/api/pets/' + pet.id + '/vaccinations/' + vaccineDraftId, 'PUT', data);
+    if (selectedPet !== pet) return;
+    closeVaccineForm();
+    renderVaccines();
+    setVaccineStatus('Прививка сохранена.');
+    $('add-vaccine').focus();
+  } catch (error) {
+    if (selectedPet === pet) setVaccineStatus(error.message, true);
+  } finally {
+    vaccineBusy = false;
+    $('vaccine-save').disabled = $('vaccine-cancel').disabled = false;
+  }
+};
+
 function openDetail(pet) {
   selectedPet = pet;
   $('pet-detail-title').textContent = pet.name;
@@ -164,13 +292,18 @@ function openDetail(pet) {
   if (pet.birthday) {
     const date = element('time', dateFormat.format(new Date(pet.birthday)));
     date.dateTime = pet.birthday;
-    const birthday = element('p', 'Дата рождения: ');
-    birthday.append(date);
+    const birthday = element('div', '', 'pet-birthday glass-surface');
+    birthday.append($('stat-age-icon').content.cloneNode(true), element('span', 'Дата рождения'), date);
     content.append(birthday);
   }
   $('detail-note').textContent = pet.notes || 'Заметок пока нет.';
   $('detail-info').replaceChildren(content);
-  show('detail-more', !pet.shared || pet.fullAccess);
+  show('detail-more', canManagePet(pet));
+  closeVaccineForm();
+  show('vaccines', false);
+  $('open-vaccines').setAttribute('aria-expanded', 'false');
+  setVaccineStatus('');
+  renderVaccines();
   setDetailMenu(false);
   switchDetailSection('health');
   detail.showModal();

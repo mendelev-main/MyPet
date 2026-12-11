@@ -227,8 +227,7 @@ button:disabled { opacity: .65; cursor: wait; }
 .detail-panel h3 { font-size: 20px; }
 .detail-panel p { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .health-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; list-style: none; padding: 0; margin: 10px 0 0; }
-.health-grid li { display: flex; flex-direction: column; justify-content: center; gap: 2px; border-radius: 18px; padding: 8px; font-size: 13px; overflow-wrap: anywhere; }
-.health-grid span { color: var(--muted); font-size: 12px; }
+.health-grid li { min-width: 0; overflow-wrap: anywhere; }
 
 #empty { margin-top: 24px; padding: 10px 20px; background: #fff; border: 1px dashed var(--line); border-radius: 20px; }
 dialog {
@@ -394,3 +393,32 @@ input, textarea, select {
   72%, 82% { transform: translate(1px, -.8px) rotate(2deg); }
 }
 @media (prefers-reduced-motion: reduce) { .butterfly, .wings, .dog-head { animation: none; } }
+
+.pet-birthday {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px;
+  margin-top: 6px; padding: 5px 8px; border-radius: 14px; font-size: 11px;
+}
+.pet-birthday .nav-icon { width: 14px; height: 14px; }
+.pet-birthday time { font-weight: 700; }
+.health-grid .health-tile {
+  display: flex; width: 100%; height: 100%; align-items: center; justify-content: flex-start;
+  gap: 7px; padding: 8px; text-align: left; min-height: 60px; border-radius: 18px; font-weight: 400;
+}
+.health-tile .nav-icon { width: 17px; height: 17px; color: var(--blue); }
+.health-tile span { min-width: 0; color: inherit; font-size: 12px; }
+.health-tile small { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; }
+.health-tile[aria-expanded="true"] { border-color: #9dc9ed; }
+.vaccines { margin-top: 14px; border-top: 1px solid #fff; padding-top: 12px; }
+.vaccines h4 { margin: 0; font-size: 16px; }
+.vaccines-head, .vaccine-heading { display: flex; align-items: center; gap: 7px; }
+.vaccines-head { justify-content: space-between; flex-wrap: wrap; margin-bottom: 12px; }
+.vaccines-head button { font-size: 13px; }
+.vaccines .vaccine-heading { margin-top: 16px; }
+.vaccine-heading .nav-icon { width: 17px; height: 17px; }
+.vaccine-form {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 126px), 1fr));
+  gap: 9px; padding: 10px; border-radius: 18px;
+}
+.vaccine-list { display: grid; gap: 6px; padding: 0; margin: 7px 0 0; list-style: none; }
+.vaccine-entry { display: grid; gap: 2px; padding: 8px 10px; border-radius: 16px; overflow-wrap: anywhere; }
+.vaccine-entry span { color: var(--muted); font-size: 13px; }
