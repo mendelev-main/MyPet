@@ -119,13 +119,11 @@ function petPicture(pet) {
   return img;
 }
 
-function petInfo(pet) {
-  const content = element('div', '', 'card-body');
+function petStats(pet) {
   const stats = element('dl', '', 'pet-stats');
   appendStat(stats, 'Возраст', pet.birthday ? formatAge(pet.birthday, new Date()) : 'Не указан', 'stat-age-icon');
   appendStat(stats, 'Вес', pet.weight == null ? 'Не указан' : weightFormat.format(pet.weight) + ' кг', 'stat-weight-icon');
-  content.append(element('p', [pet.species, pet.breed, pet.sex].filter(Boolean).join(' · ')), stats);
-  return content;
+  return stats;
 }
 
 const detailMore = $('detail-more');
@@ -288,7 +286,8 @@ function openDetail(pet) {
   selectedPet = pet;
   $('pet-detail-title').textContent = pet.name;
   $('detail-photo').replaceChildren(petPicture(pet));
-  const content = petInfo(pet);
+  const content = element('div', '', 'card-body');
+  content.append(element('p', [pet.species, pet.breed, pet.sex].filter(Boolean).join(' · ')), petStats(pet));
   if (pet.birthday) {
     const date = element('time', dateFormat.format(new Date(pet.birthday)));
     date.dateTime = pet.birthday;
@@ -339,18 +338,17 @@ function render() {
     const image = petPicture(pet);
     if (pet.photo) image.loading = 'lazy';
     picture.append(image);
-    const content = petInfo(pet);
+    const content = element('div', '', 'card-body');
     const heading = element('h3', pet.name);
     const open = element('button', pet.name, 'card-open');
     open.id = 'pet-' + pet.id;
     open.setAttribute('aria-haspopup', 'dialog');
     open.onclick = () => openDetail(pet);
     heading.replaceChildren(open);
-    const health = $('card-health-button').content.firstElementChild.cloneNode(true);
-    health.setAttribute('aria-label', 'Здоровье: ' + pet.name);
-    health.onclick = () => openDetail(pet);
-    content.prepend(heading);
-    content.append(health);
+    const profile = $('card-profile-button').content.firstElementChild.cloneNode(true);
+    profile.setAttribute('aria-label', 'Профиль: ' + pet.name);
+    profile.onclick = open.onclick;
+    content.append(heading, petStats(pet), profile);
     card.append(picture, content);
     return card;
   }));
