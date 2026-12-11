@@ -4,5 +4,6 @@
 !package-lock.json
 !server.mjs
 !database.mjs
+!telegram-mini.mjs
 !public/
 !public/**
