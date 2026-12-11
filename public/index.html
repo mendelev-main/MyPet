@@ -22,6 +22,10 @@
     <symbol id="person-icon" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.4"/><path d="M5 20v-1.6c0-2.7 2.4-4.4 7-4.4s7 1.7 7 4.4V20"/></symbol>
     <symbol id="edit-icon" viewBox="0 0 24 24"><path d="m5 19 1-5L16 4l4 4-10 10-5 1ZM13.8 6.2l4 4"/></symbol>
     <symbol id="share-icon" viewBox="0 0 24 24"><path d="M12 15V3m-4 4 4-4 4 4M6 11H5v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8h-1"/></symbol>
+    <symbol id="health-icon" viewBox="0 0 24 24"><path d="M2 12h5l3-7 4 14 3-7h5"/></symbol>
+    <symbol id="weight-icon" viewBox="0 0 24 24"><path d="M5 8h14l2 11H3L5 8Zm4 0V6a3 3 0 0 1 6 0v2"/></symbol>
+    <symbol id="food-icon" viewBox="0 0 24 24"><path d="m6 9-3 7c3 5 15 5 18 0l-3-7M6 9c2-3 10-3 12 0-3 3-9 3-12 0Z"/></symbol>
+    <symbol id="notes-icon" viewBox="0 0 24 24"><path d="M13 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9l-7 7Zm0 0v-5a2 2 0 0 1 2-2h5M8 8h8m-8 4h3"/></symbol>
     <symbol id="trash-icon" viewBox="0 0 24 24"><path d="M5 7h14m-9-3h4m-7 3 1 13h8l1-13m-7 4v5m4-5v5"/></symbol>
   </svg>
   <div id="loading-screen" class="loading-screen" role="status">
@@ -119,17 +123,37 @@
     <button type="button" data-view="profile-view"><svg class="nav-icon" aria-hidden="true"><use href="#person-icon"></use></svg>Профиль</button>
   </nav>
   <dialog id="pet-detail" closedby="any" aria-labelledby="pet-detail-title">
-    <div class="dialog-head detail-head">
+    <div class="detail-toolbar">
+      <button type="button" class="detail-icon glass-surface" id="detail-close" aria-label="Назад к питомцам" autofocus><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m11 5-7 7 7 7M4 12h16"/></svg></button>
+      <button type="button" class="detail-icon glass-surface" id="detail-more" aria-label="Действия с карточкой" aria-expanded="false" aria-controls="detail-actions" hidden>⋯</button>
+      <div id="detail-actions" class="action-list glass-surface" hidden>
+        <button type="button" class="secondary" id="detail-edit"><svg class="nav-icon" aria-hidden="true"><use href="#edit-icon"></use></svg>Редактировать</button>
+        <button type="button" class="secondary" id="detail-share"><svg class="nav-icon" aria-hidden="true"><use href="#share-icon"></use></svg>Общий доступ</button>
+        <button type="button" class="delete-pet" id="detail-delete"><svg class="nav-icon" aria-hidden="true"><use href="#trash-icon"></use></svg>Удалить питомца</button>
+      </div>
+    </div>
+    <div class="detail-head">
       <div id="detail-photo" class="card-photo"></div>
-      <h2 id="pet-detail-title"></h2>
-      <button type="button" class="close" id="detail-close" aria-label="Закрыть" autofocus>×</button>
+      <div class="detail-summary"><h2 id="pet-detail-title"></h2><div id="detail-info"></div></div>
     </div>
-    <div id="detail-info"></div>
-    <div id="detail-actions" class="action-list">
-      <button type="button" class="secondary" id="detail-edit"><svg class="nav-icon" aria-hidden="true"><use href="#edit-icon"></use></svg>Редактировать</button>
-      <button type="button" class="secondary" id="detail-share"><svg class="nav-icon" aria-hidden="true"><use href="#share-icon"></use></svg>Общий доступ</button>
-      <button type="button" class="delete-pet" id="detail-delete"><svg class="nav-icon" aria-hidden="true"><use href="#trash-icon"></use></svg>Удалить питомца</button>
-    </div>
+    <nav class="detail-sections" aria-label="Разделы карточки">
+      <button type="button" class="glass-surface" data-detail-section="health" aria-pressed="true"><svg class="nav-icon" aria-hidden="true"><use href="#health-icon"></use></svg>Здоровье</button>
+      <button type="button" class="glass-surface" data-detail-section="care" aria-pressed="false"><svg class="nav-icon" aria-hidden="true"><use href="#calendar-icon"></use></svg>Уход</button>
+      <button type="button" class="glass-surface" data-detail-section="food" aria-pressed="false"><svg class="nav-icon" aria-hidden="true"><use href="#food-icon"></use></svg>Питание</button>
+      <button type="button" class="glass-surface" data-detail-section="notes" aria-pressed="false"><svg class="nav-icon" aria-hidden="true"><use href="#notes-icon"></use></svg>Заметки</button>
+    </nav>
+    <section class="detail-panel glass-surface" id="detail-health" aria-labelledby="detail-health-title">
+      <h3 id="detail-health-title">Здоровье</h3>
+      <ul class="health-grid">
+        <li class="glass-surface"><strong>Прививки</strong><span>Нет записей</span></li>
+        <li class="glass-surface"><strong>Хронические заболевания</strong><span>Нет записей</span></li>
+        <li class="glass-surface"><strong>Обработка от паразитов</strong><span>Нет записей</span></li>
+        <li class="glass-surface"><strong>Терапия</strong><span>Нет записей</span></li>
+      </ul>
+    </section>
+    <section class="detail-panel glass-surface" id="detail-care" hidden><h3>Уход</h3><p>Записей об уходе пока нет.</p></section>
+    <section class="detail-panel glass-surface" id="detail-food" hidden><h3>Питание</h3><p>Записей о питании пока нет.</p></section>
+    <section class="detail-panel glass-surface" id="detail-notes" hidden><h3>Заметки</h3><p id="detail-note"></p></section>
   </dialog>
   <dialog id="crop-dialog" aria-labelledby="crop-title">
     <div class="dialog-head"><h2 id="crop-title">Настройка фото</h2><button type="button" class="close" id="crop-close" aria-label="Закрыть" autofocus>×</button></div>
@@ -142,6 +166,9 @@
       <button type="button" class="primary" id="crop-apply">Применить кадр</button>
     </div>
   </dialog>
+  <template id="stat-age-icon"><svg class="nav-icon" aria-hidden="true"><use href="#calendar-icon"></use></svg></template>
+  <template id="stat-weight-icon"><svg class="nav-icon" aria-hidden="true"><use href="#weight-icon"></use></svg></template>
+  <template id="card-health-button"><button type="button" class="primary card-health"><svg class="nav-icon" aria-hidden="true"><use href="#health-icon"></use></svg>Здоровье</button></template>
   <template id="paw-icon"><svg class="paw" viewBox="0 0 66 66" aria-hidden="true"><use href="#paw-shape"></use></svg></template>
   <dialog id="editor" aria-labelledby="editor-title">
     <form id="pet-form">

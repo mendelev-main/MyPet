@@ -100,9 +100,11 @@ function updateAge() {
   show('pet-age', Boolean(valid));
 }
 
-function appendStat(stats, label, value) {
+function appendStat(stats, label, value, icon) {
   const stat = element('div', '', 'pet-stat');
-  stat.append(element('dt', label), element('dd', value));
+  const title = element('dt', label);
+  title.prepend($(icon).content.cloneNode(true));
+  stat.append(title, element('dd', value));
   stats.append(stat);
 }
 
@@ -120,11 +122,39 @@ function petPicture(pet) {
 function petInfo(pet) {
   const content = element('div', '', 'card-body');
   const stats = element('dl', '', 'pet-stats');
-  appendStat(stats, 'Возраст', pet.birthday ? formatAge(pet.birthday, new Date()) : 'Не указан');
-  appendStat(stats, 'Вес', pet.weight == null ? 'Не указан' : weightFormat.format(pet.weight) + ' кг');
+  appendStat(stats, 'Возраст', pet.birthday ? formatAge(pet.birthday, new Date()) : 'Не указан', 'stat-age-icon');
+  appendStat(stats, 'Вес', pet.weight == null ? 'Не указан' : weightFormat.format(pet.weight) + ' кг', 'stat-weight-icon');
   content.append(element('p', [pet.species, pet.breed, pet.sex].filter(Boolean).join(' · ')), stats);
   return content;
 }
+
+const detailMore = $('detail-more');
+const detailTabs = [...detail.querySelectorAll('[data-detail-section]')];
+
+function setDetailMenu(open) {
+  show('detail-actions', open);
+  detailMore.setAttribute('aria-expanded', String(open));
+}
+
+function switchDetailSection(section) {
+  for (const tab of detailTabs) {
+    const name = tab.dataset.detailSection;
+    tab.setAttribute('aria-pressed', String(name === section));
+    show('detail-' + name, name === section);
+  }
+}
+
+for (const tab of detailTabs) tab.onclick = () => switchDetailSection(tab.dataset.detailSection);
+detailMore.onclick = () => setDetailMenu($('detail-actions').hidden);
+detail.addEventListener('click', (event) => {
+  if (!detailMore.contains(event.target) && !$('detail-actions').contains(event.target)) setDetailMenu(false);
+});
+detail.addEventListener('cancel', (event) => {
+  if ($('detail-actions').hidden) return;
+  event.preventDefault();
+  setDetailMenu(false);
+  detailMore.focus();
+});
 
 function openDetail(pet) {
   selectedPet = pet;
@@ -138,10 +168,13 @@ function openDetail(pet) {
     birthday.append(date);
     content.append(birthday);
   }
-  if (pet.notes) content.append(element('p', pet.notes));
+  $('detail-note').textContent = pet.notes || 'Заметок пока нет.';
   $('detail-info').replaceChildren(content);
-  show('detail-actions', !pet.shared || pet.fullAccess);
+  show('detail-more', !pet.shared || pet.fullAccess);
+  setDetailMenu(false);
+  switchDetailSection('health');
   detail.showModal();
+  detail.scrollTop = 0;
 }
 
 // Older Safari versions dispatch backdrop taps to the dialog itself.
@@ -180,7 +213,11 @@ function render() {
     open.setAttribute('aria-haspopup', 'dialog');
     open.onclick = () => openDetail(pet);
     heading.replaceChildren(open);
+    const health = $('card-health-button').content.firstElementChild.cloneNode(true);
+    health.setAttribute('aria-label', 'Здоровье: ' + pet.name);
+    health.onclick = () => openDetail(pet);
     content.prepend(heading);
+    content.append(health);
     card.append(picture, content);
     return card;
   }));
