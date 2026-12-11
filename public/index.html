@@ -119,8 +119,13 @@
       <div class="month-head"><button class="round" id="calendar-prev" aria-label="Предыдущий месяц">‹</button><h2 id="month" aria-live="polite"></h2><button class="round" id="calendar-next" aria-label="Следующий месяц">›</button></div>
       <div class="week" aria-hidden="true"><span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Вс</span></div>
       <div class="days" id="days"></div>
-</div>
-
+      </div>
+      <section id="calendar-agenda" class="calendar-agenda glass-surface" aria-labelledby="agenda-title">
+        <h2 id="agenda-title">Назначения</h2>
+        <p id="agenda-date" class="field-hint" aria-live="polite"></p>
+        <p id="agenda-empty" class="field-hint">На этот день назначений нет.</p>
+        <ul id="agenda-list" class="vaccine-list"></ul>
+      </section>
     </section>
     <section id="profile-view" class="workspace-view" aria-labelledby="profile-title" hidden>
       <h1 id="profile-title">Профиль<svg class="nav-icon workspace-heading-icon" aria-hidden="true"><use href="#person-icon"></use></svg></h1>

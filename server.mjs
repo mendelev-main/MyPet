@@ -13,7 +13,7 @@ const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
 const google = Boolean(clientId && clientSecret);
 const redirectUri = origin + '/auth/google/callback';
 const secure = origin.startsWith('https:') ? '; Secure' : '';
-const { query, schema, petOrder, mergePetData, appendVaccination, setTherapy } = openDatabase({
+const { query, schema, petOrder, mergePetData, appendVaccination, setTherapy, setTherapyMark } = openDatabase({
   connection: process.env.DATABASE_URL,
   dataDir: process.env.DATA_DIR || 'data',
   production,
@@ -290,6 +290,32 @@ async function saveTherapy(req, res, session, petId, therapyId) {
   return json(res, 200, data.therapy);
 }
 
+const clockTime = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+
+async function markTherapy(req, res, session, petId, therapyId) {
+  if (!session) throw fail(401, 'Войдите в личный кабинет.');
+  const { day, time, actualTime } = (await body(req)) ?? {};
+  const latest = new Date(Date.now() + 14 * 3_600_000).toISOString().slice(0, 10);
+  if (!therapyDate(day) || day > latest || typeof time !== 'string' || !clockTime.test(time) ||
+      (actualTime !== null && (typeof actualTime !== 'string' || !clockTime.test(actualTime)))) {
+    throw fail(400, 'Проверьте дату и время приёма.');
+  }
+  const [pet] = await query(`SELECT p.data FROM ${tables.pets} p WHERE p.id = $1 AND ${fullPetAccess('$2')}`, petId, session.owner);
+  if (!pet) throw fail(404, 'Карточка не найдена.');
+  const data = typeof pet.data === 'string' ? JSON.parse(pet.data) : pet.data;
+  const key = [therapyId, day, time].join('/');
+  const course = data.therapy?.[therapyId];
+  const previous = data.therapyMarks?.[key];
+  if (!previous && (!course || course.startOn > day || (course.endOn && course.endOn < day) || !course.times.includes(time))) {
+    throw fail(404, 'Назначение на это время не найдено.');
+  }
+  const mark = { day, time, therapyId, name: previous?.name ?? course.name, dose: previous?.dose ?? course.dose, actualTime };
+  const [updated] = await query(`UPDATE ${tables.pets} AS p SET data = ${setTherapyMark}
+    WHERE p.id = $1 AND ${fullPetAccess('$2')} RETURNING id`, petId, session.owner, key, JSON.stringify(mark));
+  if (!updated) throw fail(404, 'Карточка не найдена.');
+  return json(res, 200, mark);
+}
+
 async function route(req, res) {
   const url = new URL(req.url, origin);
   const { pathname: path } = url;
@@ -336,6 +362,8 @@ async function route(req, res) {
   if (vaccination && req.method === 'PUT') return addVaccination(req, res, session, vaccination[1], vaccination[2]);
   const therapy = /^\/api\/pets\/([0-9a-f-]{36})\/therapy\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/.exec(path);
   if (therapy && req.method === 'PUT') return saveTherapy(req, res, session, therapy[1], therapy[2]);
+  const therapyMark = /^\/api\/pets\/([0-9a-f-]{36})\/therapy\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\/mark$/.exec(path);
+  if (therapyMark && req.method === 'PUT') return markTherapy(req, res, session, therapyMark[1], therapyMark[2]);
   if (path === '/api/pets' && ['GET', 'POST'].includes(req.method)) {
     if (!session) throw fail(401, 'Войдите в личный кабинет.');
     if (req.method === 'GET') {

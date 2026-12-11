@@ -491,3 +491,19 @@ input, textarea, select {
 .therapy-open::after { content: ''; position: absolute; inset: 0; border-radius: 16px; }
 .therapy-open:focus-visible { outline: none; }
 .therapy-open:focus-visible::after { outline: 3px solid var(--blue); outline-offset: -2px; }
+
+.calendar-agenda { width: min(460px, 100%); margin: 14px auto 0; padding: 14px; border-radius: 22px; }
+.calendar-agenda h2 { font-size: 21px; }
+.agenda-entry { padding: 10px; gap: 5px; background: #f7fbff; }
+.agenda-entry .therapy-entry-head strong { overflow-wrap: anywhere; }
+.agenda-entry .therapy-line { font-size: 12px; }
+.agenda-controls {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 112px), 1fr));
+  align-items: end; gap: 6px; margin-top: 2px;
+}
+.agenda-controls label { min-width: 0; grid-template-columns: minmax(0, 1fr); font-size: 12px; }
+.agenda-controls input[type="time"] {
+  display: block; min-inline-size: 0; max-inline-size: 100%; block-size: 44px;
+  -webkit-appearance: none; appearance: none; padding: 6px;
+}
+.agenda-status:empty { display: none; }

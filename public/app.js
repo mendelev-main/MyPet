@@ -244,11 +244,17 @@ function renderVaccines() {
   show('add-vaccine', editable);
 }
 
-$('open-vaccines').onclick = () => {
-  const open = $('vaccines').hidden;
-  show('vaccines', open);
-  $('open-vaccines').setAttribute('aria-expanded', String(open));
-};
+const healthSections = { 'open-vaccines': 'vaccines', 'open-therapy': 'therapy' };
+function switchHealthSection(section) {
+  for (const [trigger, panel] of Object.entries(healthSections)) {
+    show(panel, panel === section);
+    $(trigger).setAttribute('aria-expanded', String(panel === section));
+  }
+}
+for (const [trigger, panel] of Object.entries(healthSections)) {
+  $(trigger).onclick = () => switchHealthSection($(panel).hidden ? panel : undefined);
+}
+
 $('add-vaccine').onclick = () => {
   closeVaccineForm();
   openVaccineForm();
@@ -327,6 +333,7 @@ function openTherapyForm(id, record) {
   syncTherapyTimes(Number(therapyFrequency.value), record?.times || []);
   setTherapyStatus('');
   show('therapy-form');
+  renderTherapy();
   therapyFields.namedItem('name').focus();
 }
 
@@ -344,6 +351,7 @@ function renderTherapy() {
     b.startOn.localeCompare(a.startOn));
   const rows = records.map(([id, record]) => {
     const row = element('li', '', 'glass-surface vaccine-entry therapy-entry');
+    row.hidden = !therapyForm.hidden && id === therapyId;
     const header = element('div', '', 'therapy-entry-head');
     const name = element('strong', record.name);
     if (editable) {
@@ -378,14 +386,10 @@ function renderTherapy() {
   show('add-therapy', editable);
 }
 
-$('open-therapy').onclick = () => {
-  const open = $('therapy').hidden;
-  show('therapy', open);
-  $('open-therapy').setAttribute('aria-expanded', String(open));
-};
 $('add-therapy').onclick = () => openTherapyForm();
 $('therapy-cancel').onclick = () => {
   show('therapy-form', false);
+  renderTherapy();
   setTherapyStatus('');
   ($('therapy-entry-' + therapyId) || $('add-therapy')).focus();
 };
@@ -426,15 +430,12 @@ function openDetail(pet) {
   $('detail-photo').replaceChildren(petPicture(pet));
   $('detail-note').textContent = pet.notes || 'Заметок пока нет.';
   $('detail-info').replaceChildren(petStats(pet));
-  show('therapy', false);
+  switchHealthSection();
   show('therapy-form', false);
-  $('open-therapy').setAttribute('aria-expanded', 'false');
   setTherapyStatus('');
   renderTherapy();
   show('detail-more', canManagePet(pet));
   closeVaccineForm();
-  show('vaccines', false);
-  $('open-vaccines').setAttribute('aria-expanded', 'false');
   setVaccineStatus('');
   renderVaccines();
   setDetailMenu(false);
@@ -803,14 +804,121 @@ function switchView(view) {
     else tab.removeAttribute('aria-current');
   }
   workspace.scrollTop = 0;
+  if (view === 'calendar-view') renderAgenda();
 }
 for (const tab of tabs) tab.onclick = () => switchView(tab.dataset.view);
 
 const today = new Date();
 const month = new Date(today.getFullYear(), today.getMonth(), 1);
-let selectedDay = today.toDateString();
+let selectedDay = todayInput();
 const monthTitle = new Intl.DateTimeFormat('ru', { month: 'long', year: 'numeric' });
 const fullDate = new Intl.DateTimeFormat('ru', { dateStyle: 'full' });
+
+function calendarDate(date) {
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+}
+
+function entriesForDay(day) {
+  const entries = [];
+  for (const pet of pets) {
+    const byTime = new Map();
+    for (const [therapyId, course] of Object.entries(pet.therapy ?? {})) {
+      if (day < course.startOn || (course.endOn && day > course.endOn)) continue;
+      for (const time of course.times) {
+        const key = [therapyId, day, time].join('/');
+        byTime.set(key, { therapyId, name: course.name, dose: course.dose, time, day, actualTime: null });
+      }
+    }
+    for (const [key, mark] of Object.entries(pet.therapyMarks ?? {})) {
+      if (mark.day === day) byTime.set(key, mark);
+    }
+    for (const [key, entry] of byTime) entries.push({ ...entry, key, pet });
+  }
+  return entries.sort((a, b) => a.time.localeCompare(b.time) || a.pet.name.localeCompare(b.pet.name, 'ru'));
+}
+
+function localTime() {
+  const now = new Date();
+  return String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+}
+
+function agendaRow(entry) {
+  const row = element('li', '', 'agenda-entry vaccine-entry');
+  const header = element('div', '', 'therapy-entry-head');
+  const time = element('span', '', 'therapy-line');
+  time.append($('therapy-time-icon').content.cloneNode(true), 'По плану ' + entry.time);
+  header.append(element('strong', entry.name), time);
+  row.append(header, element('span', [entry.pet.name, entry.dose].filter(Boolean).join(' · ')));
+  if (entry.day > todayInput()) return row;
+  if (!canManagePet(entry.pet)) {
+    row.append(element('span', entry.actualTime ? 'Выполнено в ' + entry.actualTime : 'Отметки о выполнении нет'));
+    return row;
+  }
+  const controls = element('div', '', 'agenda-controls');
+  const checkLabel = element('label', '', 'share-option');
+  const checkbox = element('input');
+  checkbox.type = 'checkbox';
+  checkbox.checked = Boolean(entry.actualTime);
+  checkbox.setAttribute('aria-label', 'Выполнено: ' + entry.name + ', ' + entry.pet.name + ', ' + entry.time);
+  checkLabel.append(checkbox, 'Выполнено');
+  const actualLabel = element('label', 'Фактическое время');
+  const actual = element('input');
+  actual.type = 'time';
+  actual.value = entry.actualTime || '';
+  actualLabel.hidden = !checkbox.checked;
+  actualLabel.append(actual);
+  const status = element('span', '', 'agenda-status');
+  status.setAttribute('role', 'status');
+  controls.append(checkLabel, actualLabel);
+  row.append(controls, status);
+
+  async function save(actualTime) {
+    checkbox.disabled = actual.disabled = true;
+    status.textContent = '';
+    try {
+      const current = await request('/api/pets/' + entry.pet.id + '/therapy/' + entry.therapyId + '/mark',
+        'PUT', { day: entry.day, time: entry.time, actualTime });
+      entry.pet.therapyMarks ??= {};
+      entry.pet.therapyMarks[entry.key] = current;
+      entry.actualTime = current.actualTime;
+      status.textContent = current.actualTime ? 'Выполнено в ' + current.actualTime : 'Отметка снята.';
+    } catch (error) {
+      checkbox.checked = Boolean(entry.actualTime);
+      actual.value = entry.actualTime || '';
+      actualLabel.hidden = !checkbox.checked;
+      status.textContent = error.message;
+    } finally {
+      checkbox.disabled = actual.disabled = false;
+    }
+  }
+
+  checkbox.onchange = () => {
+    actualLabel.hidden = !checkbox.checked;
+    if (!checkbox.checked) {
+      actual.value = '';
+      if (entry.actualTime) save(null);
+      else status.textContent = '';
+    } else if (entry.day === todayInput()) {
+      actual.value = localTime();
+      save(actual.value);
+    } else {
+      actual.focus();
+      status.textContent = 'Укажите фактическое время.';
+    }
+  };
+  actual.onchange = () => {
+    if (actual.value && actual.validity.valid) save(actual.value);
+    else actual.value = entry.actualTime || '';
+  };
+  return row;
+}
+
+function renderAgenda() {
+  $('agenda-date').textContent = formatPetDate(selectedDay);
+  const entries = entriesForDay(selectedDay);
+  $('agenda-list').replaceChildren(...entries.map(agendaRow));
+  show('agenda-empty', !entries.length);
+}
 
 function renderCalendar() {
   $('month').textContent = monthTitle.format(month).replace(/ г\.$/, '');
@@ -819,12 +927,14 @@ function renderCalendar() {
   const cells = Array.from({ length: blanks }, () => element('span'));
   for (let day = 1; day <= count; day += 1) {
     const date = new Date(month.getFullYear(), month.getMonth(), day);
+    const dateKey = calendarDate(date);
     const button = element('button', String(day));
     button.setAttribute('aria-label', fullDate.format(date));
-    button.setAttribute('aria-pressed', String(selectedDay === date.toDateString()));
+    button.setAttribute('aria-pressed', String(selectedDay === dateKey));
     if (date.toDateString() === today.toDateString()) button.setAttribute('aria-current', 'date');
     button.onclick = () => {
-      selectedDay = date.toDateString();
+      selectedDay = dateKey;
+      renderAgenda();
       for (const cell of $('days').querySelectorAll('button')) cell.setAttribute('aria-pressed', String(cell === button));
     };
     cells.push(button);
@@ -832,7 +942,14 @@ function renderCalendar() {
   $('days').replaceChildren(...cells);
 }
 for (const [id, delta] of [['calendar-prev', -1], ['calendar-next', 1]]) {
-  $(id).onclick = () => { month.setMonth(month.getMonth() + delta); renderCalendar(); };
+  $(id).onclick = () => {
+    month.setMonth(month.getMonth() + delta);
+    const currentDay = todayInput();
+    const first = calendarDate(month);
+    selectedDay = first.slice(0, 7) === currentDay.slice(0, 7) ? currentDay : first;
+    renderCalendar();
+    renderAgenda();
+  };
 }
 renderCalendar();
 
