@@ -141,10 +141,15 @@
     <section id="profile-view" class="workspace-view" aria-labelledby="profile-title" hidden>
       <h1 id="profile-title">Профиль<svg class="nav-icon workspace-heading-icon" aria-hidden="true"><use href="#person-icon"></use></svg></h1>
       <div class="profile-card"><svg class="nav-icon" aria-hidden="true"><use href="#person-icon"></use></svg><span id="username"></span></div>
-      <section id="bot-profile" class="detail-panel glass-surface" hidden><h3>Напоминания в Telegram</h3>
-        <p id="bot-state" role="status"></p><button id="bot-connect">Подключить Telegram</button>
-        <a id="bot-open" target="_blank" rel="noopener" hidden>Открыть бота в Telegram</a>
-        <button id="bot-refresh" hidden>Проверить подключение</button><button id="bot-confirm" hidden>Подтвердить</button>
+      <section id="bot-profile" class="detail-panel glass-surface" aria-labelledby="bot-profile-title" hidden>
+        <h3 id="bot-profile-title">Напоминания в Telegram</h3>
+        <p id="bot-state" role="status"></p>
+        <div class="bot-profile-actions">
+          <button type="button" class="primary" id="bot-connect">Подключить Telegram</button>
+          <a class="primary" id="bot-open" target="_blank" rel="noopener" hidden>Открыть бота в Telegram</a>
+          <button type="button" class="secondary" id="bot-refresh" hidden>Проверить подключение</button>
+          <button type="button" class="primary" id="bot-confirm" hidden>Подтвердить</button>
+        </div>
       </section>
       <form method="post" action="/auth/logout" id="logout"><button class="danger">Выйти из аккаунта</button></form>
     </section>

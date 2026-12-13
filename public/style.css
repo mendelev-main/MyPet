@@ -370,6 +370,10 @@ body.signed-in.telegram-mini-app {
   overflow-wrap: anywhere; border: 1px solid var(--line); border-radius: 22px; background: var(--paper);
 }
 .profile-card .nav-icon { box-sizing: content-box; padding: 12px; border-radius: 15px; color: var(--blue); background: var(--sky); }
+#bot-profile { margin-bottom: 16px; }
+.bot-profile-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.bot-profile-actions > * { flex: 1 1 210px; min-width: 0; text-align: center; }
+.bot-profile-actions .secondary { border-color: #8cafd4; color: #174f84; }
 #logout { margin-top: auto; }
 #logout button { width: 100%; }
 .photo-action {
@@ -516,24 +520,32 @@ body.signed-in.telegram-mini-app {
 .agenda-periods, .agenda-period { display: grid; gap: 8px; }
 .agenda-periods { gap: 14px; }
 .agenda-period {
+  padding: 10px;
+  border: 1px solid var(--period-frame);
+  border-radius: 20px;
+  background: var(--period-paper);
+  --period-frame: #8697c1;
   --period-ink: #384875;
   --period-line: #b4bfe2;
   --period-tint: #e8ecfa;
   --period-paper: #f7f8ff;
 }
 .agenda-period[data-period="morning"] {
+  --period-frame: #c38d51;
   --period-ink: #744519;
   --period-line: #ebc797;
   --period-tint: #fff0dc;
   --period-paper: #fffbf5;
 }
 .agenda-period[data-period="day"] {
+  --period-frame: #75a8d7;
   --period-ink: #174f84;
   --period-line: #a9cbea;
   --period-tint: #e5f3ff;
   --period-paper: #f7fbff;
 }
 .agenda-period[data-period="evening"] {
+  --period-frame: #a38ac8;
   --period-ink: #62428b;
   --period-line: #cab7e7;
   --period-tint: #f0e8ff;
