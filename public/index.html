@@ -131,7 +131,7 @@
         <h2 id="agenda-title">Назначения</h2>
         <p id="agenda-date" class="field-hint" aria-live="polite"></p>
         <p id="agenda-empty" class="field-hint">На этот день назначений нет.</p>
-        <ul id="agenda-list" class="vaccine-list"></ul>
+        <div id="agenda-list" class="agenda-periods"></div>
       </section>
     </section>
     <section id="profile-view" class="workspace-view" aria-labelledby="profile-title" hidden>
@@ -216,7 +216,7 @@
           <label class="wide">Указания и заметки<textarea name="instructions" maxlength="500" rows="3"></textarea></label>
           <div class="actions wide"><button class="primary" id="therapy-save">Сохранить</button><button type="button" id="therapy-cancel">Отмена</button></div>
         </form>
-        <div id="bot-therapy" hidden><button type="button" class="secondary" id="bot-zone" hidden></button><label><input id="bot-sub" type="checkbox"> Напоминать мне в Telegram</label><p id="bot-sub-status" role="status"></p></div>
+        <div id="bot-therapy" hidden><button type="button" class="secondary" id="bot-zone" hidden></button><p id="bot-zone-status" role="status"></p></div>
         <p id="therapy-status" role="status" hidden></p>
         <p id="therapy-empty" class="field-hint">Препараты ещё не добавлены.</p>
         <ul class="vaccine-list" id="therapy-list"></ul>

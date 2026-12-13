@@ -447,13 +447,11 @@ async function renderAbout(pet) {
 let botAvailable=false, botState={subscriptions:[]};
 let subscriptionBusy = false;
 const detailBell = $('detail-bell');
-const subscriptionInput = $('bot-sub');
 
-function syncSubscriptionControls() {
+function syncSubscriptionButton() {
   const subscribed = botState.subscriptions.includes(selectedPet?.id);
   detailBell.setAttribute('aria-pressed', String(subscribed));
-  detailBell.disabled = subscriptionInput.disabled = subscriptionBusy;
-  subscriptionInput.checked = subscribed;
+  detailBell.disabled = subscriptionBusy;
 }
 
 async function refreshBot(action, data) {
@@ -462,7 +460,7 @@ async function refreshBot(action, data) {
   show('bot-confirm',Boolean(botState.candidate));
   show('bot-connect',!botState.linked && !botState.candidate);
   if(botState.linked || botState.candidate){show('bot-open',false);show('bot-refresh',false);}
-  syncSubscriptionControls();
+  syncSubscriptionButton();
   if(selectedPet) updateBotZone(selectedPet);
 }
 $('bot-connect').onclick=async()=>{
@@ -480,13 +478,13 @@ function showSubscriptionStatus(id, message) {
   show(id, Boolean(message));
 }
 
-async function changeSubscription(on, statusId) {
+async function changeSubscription(on) {
   if (subscriptionBusy) return;
   const pet = selectedPet;
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   subscriptionBusy = true;
-  syncSubscriptionControls();
-  showSubscriptionStatus(statusId, '');
+  syncSubscriptionButton();
+  showSubscriptionStatus('detail-bell-status', '');
   try {
     if (!botAvailable) throw new Error('Telegram-уведомления пока недоступны.');
     if (on && !botState.linked) throw new Error('Подключите Telegram в разделе «Профиль».');
@@ -496,18 +494,16 @@ async function changeSubscription(on, statusId) {
     if (selectedPet !== pet || !detail.open) return;
     const message = botState.subscriptions.includes(pet.id) ? 'Напоминания включены.' : 'Напоминания выключены.';
     showSubscriptionStatus('detail-bell-status', message);
-    showSubscriptionStatus('bot-sub-status', message);
     if (!$('detail-about').hidden) await renderAbout(pet);
   } catch (error) {
-    if (selectedPet === pet && detail.open) showSubscriptionStatus(statusId, error.message);
+    if (selectedPet === pet && detail.open) showSubscriptionStatus('detail-bell-status', error.message);
   } finally {
     subscriptionBusy = false;
-    syncSubscriptionControls();
+    syncSubscriptionButton();
   }
 }
 
-subscriptionInput.onchange = () => changeSubscription(subscriptionInput.checked, 'bot-sub-status');
-detailBell.onclick = () => changeSubscription(!botState.subscriptions.includes(selectedPet.id), 'detail-bell-status');
+detailBell.onclick = () => changeSubscription(!botState.subscriptions.includes(selectedPet.id));
 
 function updateBotZone(pet) {
   show('bot-zone',!pet.shared && !botState.zones?.[pet.id]);
@@ -515,17 +511,17 @@ function updateBotZone(pet) {
 }
 $('bot-zone').onclick=async()=>{
   const pet=selectedPet,zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
-  try {await refreshBot('zone',{pet:pet.id,zone});showSubscriptionStatus('bot-sub-status', 'Часовой пояс: '+zone);}
-  catch(e){showSubscriptionStatus('bot-sub-status', e.message);}
+  try {await refreshBot('zone',{pet:pet.id,zone});showSubscriptionStatus('bot-zone-status', 'Часовой пояс: '+zone);}
+  catch(e){showSubscriptionStatus('bot-zone-status', e.message);}
 };
 
 function openDetail(pet) {
   updateBotZone(pet);
   show('bot-therapy',botAvailable);
-  showSubscriptionStatus('bot-sub-status', botState.zones?.[pet.id] ? 'Часовой пояс: '+botState.zones[pet.id] : '');
+  showSubscriptionStatus('bot-zone-status', botState.zones?.[pet.id] ? 'Часовой пояс: '+botState.zones[pet.id] : '');
   selectedPet = pet;
   showSubscriptionStatus('detail-bell-status', '');
-  syncSubscriptionControls();
+  syncSubscriptionButton();
   $('pet-detail-title').textContent = pet.name;
   $('detail-photo').replaceChildren(petPicture(pet));
   $('detail-note').textContent = pet.notes || 'Заметок пока нет.';
@@ -982,55 +978,84 @@ function localTime() {
 }
 
 function agendaRow(entry) {
-  const row = element('li', '', 'agenda-entry vaccine-entry');
-  const header = element('div', '', 'therapy-entry-head');
-  const time = element('span', '', 'therapy-line');
-  time.append($('therapy-time-icon').content.cloneNode(true), 'По плану ' + entry.time);
-  header.append(element('strong', entry.name), time);
-  row.append(header, element('span', [entry.pet.name, entry.dose].filter(Boolean).join(' · ')));
-  if (entry.day > todayInput()) return row;
-  if (!canManagePet(entry.pet)) {
-    row.append(element('span', entry.actualTime ? 'Выполнено в ' + entry.actualTime : 'Отметки о выполнении нет'));
-    return row;
-  }
-  const controls = element('div', '', 'agenda-controls');
-  const checkLabel = element('label', '', 'share-option');
+  const row = element('li', '', 'agenda-entry');
+  const description = element('div', '', 'agenda-drug');
+  description.append(element('strong', entry.name), element('span', [entry.pet.name, entry.dose].filter(Boolean).join(' · ')));
+  const controls = element('label', '', 'agenda-controls');
   const checkbox = element('input');
   checkbox.type = 'checkbox';
-  checkbox.checked = Boolean(entry.actualTime);
-  checkbox.setAttribute('aria-label', 'Выполнено: ' + entry.name + ', ' + entry.pet.name + ', ' + entry.time);
+  const canMark = entry.day <= todayInput() && canManagePet(entry.pet);
+  checkbox.disabled = !canMark;
+  function syncMark() {
+    checkbox.checked = Boolean(entry.actualTime);
+    const actual = entry.actualTime ? ' · фактическое время ' + entry.actualTime : '';
+    checkbox.setAttribute('aria-label', [entry.name, entry.pet.name, entry.time].join(', ') + actual);
+    controls.title = actual ? 'Фактическое время ' + entry.actualTime : '';
+  }
+  syncMark();
   const checkmark = element('span', '', 'agenda-checkmark');
   checkmark.setAttribute('aria-hidden', 'true');
-  checkLabel.append('Выполнено', checkbox, checkmark);
-  const status = element('span', entry.actualTime ? 'Выполнено в ' + entry.actualTime : '', 'agenda-status');
+  controls.append(checkbox, checkmark);
+  const status = element('span', '', 'agenda-status');
   status.setAttribute('role', 'status');
-  controls.append(checkLabel);
-  row.append(controls, status);
+  row.append(description, controls, status);
 
-  checkbox.onchange = async () => {
+  if (canMark) checkbox.onchange = async () => {
     checkbox.disabled = true;
     const actualTime = checkbox.checked ? localTime() : null;
+    status.textContent = '';
     try {
       const current = await request('/api/pets/' + entry.pet.id + '/therapy/' + entry.therapyId + '/mark',
         'PUT', { day: entry.day, time: entry.time, actualTime });
       entry.pet.therapyMarks ??= {};
       entry.pet.therapyMarks[entry.key] = current;
       entry.actualTime = current.actualTime;
-      status.textContent = current.actualTime ? 'Выполнено в ' + current.actualTime : '';
     } catch (error) {
-      checkbox.checked = Boolean(entry.actualTime);
       status.textContent = error.message;
     } finally {
+      syncMark();
       checkbox.disabled = false;
     }
   };
   return row;
 }
 
+const agendaPeriods = [
+  { title: 'Ночь', end: '06:00' },
+  { title: 'Утро', end: '12:00' },
+  { title: 'День', end: '18:00' },
+  { title: 'Вечер', end: '24:00' },
+];
+
 function renderAgenda() {
   $('agenda-date').textContent = formatPetDate(selectedDay);
   const entries = entriesForDay(selectedDay);
-  $('agenda-list').replaceChildren(...entries.map(agendaRow));
+  const timeline = new Map();
+  for (const entry of entries) {
+    if (!timeline.has(entry.time)) timeline.set(entry.time, []);
+    timeline.get(entry.time).push(entry);
+  }
+
+  let start = '00:00';
+  const periods = [];
+  for (const { title, end } of agendaPeriods) {
+    const slots = [...timeline].filter(([time]) => time >= start && time < end);
+    start = end;
+    if (!slots.length) continue;
+    const period = element('section', '', 'agenda-period');
+    period.append(element('h3', title));
+    for (const [time, medications] of slots) {
+      const slot = element('div', '', 'agenda-slot');
+      const heading = element('h4', '', 'agenda-time');
+      heading.append($('therapy-time-icon').content.cloneNode(true), time);
+      const list = element('ul', '', 'agenda-medications');
+      list.append(...medications.map(agendaRow));
+      slot.append(heading, list);
+      period.append(slot);
+    }
+    periods.push(period);
+  }
+  $('agenda-list').replaceChildren(...periods);
   show('agenda-empty', !entries.length);
 }
 

@@ -513,25 +513,27 @@ body.signed-in.telegram-mini-app {
 
 .calendar-agenda { width: min(460px, 100%); margin: 14px auto 0; padding: 14px; border-radius: 22px; }
 .calendar-agenda h2 { font-size: 21px; }
-.agenda-entry { padding: 10px; gap: 5px; background: #f7fbff; }
-.agenda-entry .therapy-entry-head strong { overflow-wrap: anywhere; }
-.agenda-entry .therapy-line { font-size: 12px; }
-.agenda-controls {
-  display: grid; grid-template-columns: minmax(0, 1fr);
-  gap: 6px; margin-top: 2px;
-}
-.agenda-controls label { min-width: 0; grid-template-columns: minmax(0, 1fr); font-size: 12px; }
+.agenda-periods, .agenda-period { display: grid; gap: 8px; }
+.agenda-periods { gap: 14px; }
+.agenda-period h3 { margin: 0; font-size: 15px; color: var(--muted); }
+.agenda-slot { border: 1px solid #a9cbea; border-radius: 17px; background: #f7fbff; overflow: hidden; }
+.agenda-time { display: flex; align-items: center; gap: 7px; margin: 0; padding: 8px 12px; background: #e8f4ff; color: #174f84; }
+.agenda-time .nav-icon { width: 18px; height: 18px; }
+.agenda-medications { margin: 0; padding: 0; list-style: none; }
+.agenda-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 8px; padding: 4px 8px 4px 12px; }
+.agenda-entry + .agenda-entry { border-top: 1px solid #d5e7f7; }
+.agenda-drug { display: grid; gap: 2px; overflow-wrap: anywhere; }
+.agenda-drug span { font-size: 13px; color: var(--muted); }
+.agenda-status { grid-column: 1 / -1; color: #9b3244; }
 .agenda-status:empty { display: none; }
 
 .telegram-signin {
   width: 100%; min-height: 52px; margin-top: 8px; gap: 10px;
   color: #15598d; border-color: #9dc9ed; background: #e2f2ff;
 }
-.agenda-controls .share-option { position: relative; justify-content: space-between; cursor: pointer; }
-.agenda-controls .share-option input {
-  position: absolute; inset: 0 0 0 auto; align-self: center;
-  width: 26px; height: 26px; opacity: 0; cursor: pointer;
-}
+.agenda-controls { position: relative; display: grid; place-items: center; width: 44px; height: 44px; cursor: pointer; }
+.agenda-controls input { position: absolute; inset: 0; margin: 0; width: 100%; height: 100%; opacity: 0; cursor: inherit; }
+.agenda-controls:has(input:disabled) { cursor: default; }
 .agenda-controls .agenda-checkmark {
   display: grid; width: 26px; height: 26px; place-items: center;
   border: 1px solid #90bce3; border-radius: 9px; background: #e8f4ff;
@@ -557,4 +559,3 @@ body.signed-in.telegram-mini-app {
 #about-data {display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 14px}
 #about-data dd {margin:0;overflow-wrap:anywhere}
 #about-members li {display:grid;gap:4px;padding:12px;border-radius:16px;background:#edf6ff;overflow-wrap:anywhere}
-#bot-therapy input {width:auto;min-height:auto}
