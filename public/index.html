@@ -153,13 +153,19 @@
   <dialog id="pet-detail" closedby="any" aria-labelledby="pet-detail-title">
     <div class="detail-toolbar">
       <button type="button" class="detail-icon glass-surface" id="detail-close" aria-label="Назад к питомцам" autofocus><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m11 5-7 7 7 7M4 12h16"/></svg></button>
-      <button type="button" class="detail-icon glass-surface" id="detail-more" aria-label="Действия с карточкой" aria-expanded="false" aria-controls="detail-actions" hidden>⋯</button>
+      <div class="detail-controls">
+        <button type="button" class="detail-icon glass-surface" id="detail-bell" aria-label="Уведомления в Telegram" aria-pressed="false" aria-describedby="detail-bell-status">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 6-2 7-2 9h16c0-2-2-3-2-9m-8 12a2 2 0 0 0 4 0"/><path class="bell-slash" d="m3 3 18 18"/></svg>
+        </button>
+        <button type="button" class="detail-icon glass-surface" id="detail-more" aria-label="Действия с карточкой" aria-expanded="false" aria-controls="detail-actions" hidden>⋯</button>
+      </div>
       <div id="detail-actions" class="action-list glass-surface" hidden>
         <button type="button" class="secondary" id="detail-edit"><svg class="nav-icon" aria-hidden="true"><use href="#edit-icon"></use></svg>Редактировать</button>
         <button type="button" class="secondary" id="detail-share"><svg class="nav-icon" aria-hidden="true"><use href="#share-icon"></use></svg>Общий доступ</button>
         <button type="button" class="delete-pet" id="detail-delete"><svg class="nav-icon" aria-hidden="true"><use href="#trash-icon"></use></svg>Удалить питомца</button>
       </div>
     </div>
+    <p id="detail-bell-status" class="field-hint" role="status" hidden></p>
     <div class="detail-head">
       <div id="detail-photo" class="card-photo"></div>
       <div class="detail-summary"><h2 id="pet-detail-title"></h2><div id="detail-info"></div></div>

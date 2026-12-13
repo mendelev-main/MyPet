@@ -445,13 +445,24 @@ async function renderAbout(pet) {
 }
 
 let botAvailable=false, botState={subscriptions:[]};
+let subscriptionBusy = false;
+const detailBell = $('detail-bell');
+const subscriptionInput = $('bot-sub');
+
+function syncSubscriptionControls() {
+  const subscribed = botState.subscriptions.includes(selectedPet?.id);
+  detailBell.setAttribute('aria-pressed', String(subscribed));
+  detailBell.disabled = subscriptionInput.disabled = subscriptionBusy;
+  subscriptionInput.checked = subscribed;
+}
+
 async function refreshBot(action, data) {
   botState=await request('/api/reminders'+(action?'/'+action:''),action?'POST':'GET',data);
   $('bot-state').textContent=botState.linked?'Telegram подключён':botState.candidate?'Подключить чат: '+botState.candidate:'Подключите личный чат для напоминаний.';
   show('bot-confirm',Boolean(botState.candidate));
   show('bot-connect',!botState.linked && !botState.candidate);
   if(botState.linked || botState.candidate){show('bot-open',false);show('bot-refresh',false);}
-  $('bot-sub').checked=botState.subscriptions.includes(selectedPet?.id);
+  syncSubscriptionControls();
   if(selectedPet) updateBotZone(selectedPet);
 }
 $('bot-connect').onclick=async()=>{
@@ -464,18 +475,39 @@ $('bot-connect').onclick=async()=>{
 for(const [id,action] of [['bot-refresh',''],['bot-confirm','confirm']]){
   $(id).onclick=()=>refreshBot(action).catch(e=>{$('bot-state').textContent=e.message;});
 }
-$('bot-sub').onchange=async()=>{
-  const pet=selectedPet, input=$('bot-sub');
-  const zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
-  input.disabled=true;
+function showSubscriptionStatus(id, message) {
+  $(id).textContent = message;
+  show(id, Boolean(message));
+}
+
+async function changeSubscription(on, statusId) {
+  if (subscriptionBusy) return;
+  const pet = selectedPet;
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  subscriptionBusy = true;
+  syncSubscriptionControls();
+  showSubscriptionStatus(statusId, '');
   try {
-    if(input.checked && !botState.linked) throw new Error('Подключите Telegram в профиле.');
-    if(input.checked && !pet.shared && !botState.zones?.[pet.id] && !confirm('Использовать часовой пояс '+zone+' для расписания питомца?')){input.checked=false;return;}
-    await refreshBot('subscribe',{pet:pet.id,on:input.checked,zone});
-    $('bot-sub-status').textContent=input.checked?'Напоминания включены.':'Напоминания выключены.';
-  }catch(e){input.checked=botState.subscriptions.includes(pet.id);$('bot-sub-status').textContent=e.message;}
-  finally{input.disabled=false;}
-};
+    if (!botAvailable) throw new Error('Telegram-уведомления пока недоступны.');
+    if (on && !botState.linked) throw new Error('Подключите Telegram в разделе «Профиль».');
+    if (on && !pet.shared && !botState.zones?.[pet.id] &&
+        !confirm('Использовать часовой пояс '+zone+' для расписания питомца?')) return;
+    await refreshBot('subscribe', { pet: pet.id, on, zone });
+    if (selectedPet !== pet || !detail.open) return;
+    const message = botState.subscriptions.includes(pet.id) ? 'Напоминания включены.' : 'Напоминания выключены.';
+    showSubscriptionStatus('detail-bell-status', message);
+    showSubscriptionStatus('bot-sub-status', message);
+    if (!$('detail-about').hidden) await renderAbout(pet);
+  } catch (error) {
+    if (selectedPet === pet && detail.open) showSubscriptionStatus(statusId, error.message);
+  } finally {
+    subscriptionBusy = false;
+    syncSubscriptionControls();
+  }
+}
+
+subscriptionInput.onchange = () => changeSubscription(subscriptionInput.checked, 'bot-sub-status');
+detailBell.onclick = () => changeSubscription(!botState.subscriptions.includes(selectedPet.id), 'detail-bell-status');
 
 function updateBotZone(pet) {
   show('bot-zone',!pet.shared && !botState.zones?.[pet.id]);
@@ -483,16 +515,17 @@ function updateBotZone(pet) {
 }
 $('bot-zone').onclick=async()=>{
   const pet=selectedPet,zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
-  try {await refreshBot('zone',{pet:pet.id,zone});$('bot-sub-status').textContent='Часовой пояс: '+zone;}
-  catch(e){$('bot-sub-status').textContent=e.message;}
+  try {await refreshBot('zone',{pet:pet.id,zone});showSubscriptionStatus('bot-sub-status', 'Часовой пояс: '+zone);}
+  catch(e){showSubscriptionStatus('bot-sub-status', e.message);}
 };
 
 function openDetail(pet) {
   updateBotZone(pet);
   show('bot-therapy',botAvailable);
-  $('bot-sub-status').textContent=botState.zones?.[pet.id]?'Часовой пояс: '+botState.zones[pet.id]:'';
-  $('bot-sub').checked=botState.subscriptions.includes(pet.id);
+  showSubscriptionStatus('bot-sub-status', botState.zones?.[pet.id] ? 'Часовой пояс: '+botState.zones[pet.id] : '');
   selectedPet = pet;
+  showSubscriptionStatus('detail-bell-status', '');
+  syncSubscriptionControls();
   $('pet-detail-title').textContent = pet.name;
   $('detail-photo').replaceChildren(petPicture(pet));
   $('detail-note').textContent = pet.notes || 'Заметок пока нет.';

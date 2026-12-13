@@ -233,7 +233,12 @@ button:disabled { opacity: .65; cursor: wait; }
   box-shadow: inset 0 1px 0 #fff8, 0 5px 16px #2b659516;
 }
 .detail-toolbar { position: relative; display: flex; justify-content: space-between; margin-bottom: 12px; }
-.detail-icon { width: 44px; padding: 0; color: #174f84; font-size: 26px; }
+.detail-controls { display: flex; gap: 8px; }
+#detail-bell .bell-slash { stroke: #315774; }
+#detail-bell[aria-pressed="true"] { background: #d3ebff; color: #144f87; }
+#detail-bell[aria-pressed="true"] .bell-slash { display: none; }
+#detail-bell-status { margin: 0 0 12px; }
+.detail-icon { width: 44px; height: 44px; border-radius: 50%; padding: 0; color: #174f84; font-size: 26px; }
 .detail-head { display: grid; grid-template-columns: minmax(0, .65fr) minmax(0, 1fr); align-items: center; gap: 10px; }
 .detail-summary { min-width: 0; }
 .detail-head h2 { font-size: clamp(23px, 6vw, 40px); }
