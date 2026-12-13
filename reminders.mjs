@@ -21,6 +21,29 @@ export function startReminders({query, origin, complete, fail, background=true})
     return data.result;
   };
 
+  const returnKey = code => 'telegram-return:' + digest(code);
+
+  async function sendReturn(owner, chat) {
+    const code = randomBytes(32).toString('base64url');
+    await query('INSERT INTO mypet.oauth(state,verifier,expires) VALUES($1,$2,$3)',
+      returnKey(code), 'return:' + owner + '/' + chat, Date.now() + 300_000);
+    await api('sendMessage', {
+      chat_id: chat, text: 'Telegram подключён. Можно вернуться в личный кабинет My Pet.',
+      link_preview_options: { is_disabled: true },
+      reply_markup: { inline_keyboard: [[{ text: 'Вернуться в личный кабинет', url: origin + '/#telegramReturn=' + code }]] },
+    });
+  }
+
+  async function redeemReturn(code, sessionOwner) {
+    if (!enabled || typeof code !== 'string' || !/^[\w-]{43}$/.test(code)) return null;
+    const [account] = await query(`DELETE FROM mypet.oauth o USING mypet.accounts a, mypet.bot_links l
+      WHERE o.state=$1 AND o.expires>$2 AND a.owner=l.owner
+      AND o.verifier='return:' || a.owner || '/' || l.chat
+      AND ($3::text IS NULL OR a.owner=$3)
+      RETURNING a.owner,a.display_name`, returnKey(code), Date.now(), sessionOwner ?? null);
+    return account;
+  }
+
   async function settings(owner, action, input) {
     if (!enabled) throw fail(503,'Бот напоминаний пока не подключён.');
     if (action === 'link') {
@@ -30,9 +53,16 @@ export function startReminders({query, origin, complete, fail, background=true})
       return {url:'https://t.me/'+username+'?start='+ticket};
     }
     if (action === 'confirm') {
-      const rows = await query(`UPDATE mypet.bot_links SET chat=candidate,candidate=NULL,ticket=NULL,candidate_name=NULL
-        WHERE owner=$1 AND candidate IS NOT NULL AND expires>now() RETURNING owner`,owner);
-      if (!rows.length) throw fail(409,'Откройте свежую ссылку в Telegram.');
+      const [link] = await query(`UPDATE mypet.bot_links SET chat=candidate,candidate=NULL,ticket=NULL,candidate_name=NULL
+        WHERE owner=$1 AND candidate IS NOT NULL AND expires>now()
+        AND NOT EXISTS(SELECT 1 FROM mypet.bot_links other WHERE other.chat=mypet.bot_links.candidate AND other.owner<>$1)
+        RETURNING chat`, owner);
+      if (!link) throw fail(409, 'Откройте свежую ссылку в Telegram.');
+      try {
+        await sendReturn(owner, link.chat);
+      } catch {
+        return { ...(await settings(owner)), returnFailed: true };
+      }
     }
     if (action === 'subscribe') {
       const [pet] = await query(`SELECT p.id FROM mypet.pets p
@@ -49,7 +79,7 @@ export function startReminders({query, origin, complete, fail, background=true})
         await query('DELETE FROM mypet.bot_subs WHERE pet=$1 AND owner=$2', pet.id, owner);
       }
     }
-    const [link] = await query('SELECT chat IS NOT NULL AS linked, CASE WHEN expires>now() THEN candidate_name END AS candidate FROM mypet.bot_links WHERE owner=$1',owner);
+    const [link] = await query('SELECT chat IS NOT NULL AS linked, CASE WHEN expires>now() THEN candidate_name END AS candidate, (ticket IS NOT NULL AND expires>now()) AS pending FROM mypet.bot_links WHERE owner=$1',owner);
     const subs = await query('SELECT pet FROM mypet.bot_subs WHERE owner=$1',owner);
     return {...link,subscriptions:subs.map(s=>s.pet)};
   }
@@ -91,10 +121,26 @@ export function startReminders({query, origin, complete, fail, background=true})
     for(const update of await api('getUpdates',{offset,allowed_updates:['message','callback_query']})) {
       const m=update.message, cb=update.callback_query;
       if(m?.chat.type==='private' && /^\/start [\w-]{32}$/.test(m.text||'')) {
-        const rows=await query(`UPDATE mypet.bot_links SET candidate=$2,candidate_name=$3,ticket=NULL
-          WHERE ticket=$1 AND expires>now() AND NOT EXISTS(SELECT 1 FROM mypet.bot_links other WHERE other.chat=$2 AND other.owner<>mypet.bot_links.owner)
-          RETURNING owner`,digest(m.text.slice(7)),String(m.chat.id),m.from.first_name||'Telegram');
-        await api('sendMessage',{chat_id:m.chat.id,text:rows.length?'Вернитесь в профиль My Pet и подтвердите подключение.':'Ссылка недоступна. Проверьте подключение в профиле My Pet.'});
+        const chat = String(m.chat.id);
+        const candidateName = m.from.username ? '@' + m.from.username : m.from.first_name || 'Telegram';
+        const [link] = await query(`UPDATE mypet.bot_links l SET
+          chat=CASE WHEN a.telegram_user_id=$2 THEN $2 ELSE l.chat END,
+          candidate=CASE WHEN a.telegram_user_id IS NULL THEN $2 END,
+          candidate_name=CASE WHEN a.telegram_user_id IS NULL THEN $3 END,
+          ticket=NULL
+          FROM mypet.accounts a WHERE a.owner=l.owner AND l.ticket=$1 AND l.expires>now()
+          AND (a.telegram_user_id IS NULL OR a.telegram_user_id=$2)
+          AND NOT EXISTS(SELECT 1 FROM mypet.bot_links other WHERE other.chat=$2 AND other.owner<>l.owner)
+          RETURNING l.owner, a.telegram_user_id`, digest(m.text.slice(7)), chat, candidateName);
+        if (link?.telegram_user_id) {
+          await sendReturn(link.owner, chat);
+        } else {
+          await api('sendMessage', {
+            chat_id: chat,
+            text: link ? 'Вернитесь в профиль My Pet в исходном браузере и подтвердите подключение чата и вход.'
+              : 'Ссылка недоступна. Начните подключение заново в профиле My Pet.',
+          });
+        }
       }
       if(cb && /^mark:\d+$/.test(cb.data||'')) {
         let text='Назначение недоступно.';
@@ -117,5 +163,5 @@ export function startReminders({query, origin, complete, fail, background=true})
     void run();
   }
   if(enabled && background){loop(updates,2500);loop(deliveries,5000);}
-  return {enabled,settings,deliveries,updates};
+  return {enabled,settings,deliveries,updates,redeemReturn};
 }

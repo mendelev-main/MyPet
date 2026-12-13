@@ -22,13 +22,41 @@ try{
   await query('BEGIN');
   const pet=randomUUID(),course=randomUUID(),owner=randomUUID(),viewer=randomUUID();
   const [{day,time,early}]=await query("SELECT to_char(now() AT TIME ZONE 'Europe/Moscow','YYYY-MM-DD') AS day,to_char(now() AT TIME ZONE 'Europe/Moscow','HH24:MI') AS time,to_char((now()+interval '15 min') AT TIME ZONE 'Europe/Moscow','HH24:MI') AS early");
-  for(const [member,chat] of [[owner,1234],[viewer,5678]]){
-    await query("INSERT INTO mypet.accounts(owner,directory_id) VALUES($1,$2)",member,randomUUID());
-    const link=await bot.settings(member,'link');
-    events.push({update_id:chat,message:{text:'/start '+new URL(link.url).searchParams.get('start'),chat:{type:'private',id:chat},from:{first_name:'Тест'}}});
-    await bot.updates();
-    assert.equal((await bot.settings(member,'confirm')).linked,true);
+  for (const [member, chat] of [[owner, 1234], [viewer, 5678]]) {
+    const verifiedTelegram = member === owner;
+    await query("INSERT INTO mypet.accounts(owner,directory_id,display_name,telegram_user_id) VALUES($1,$2,'Тест',$3)",
+      member, randomUUID(), verifiedTelegram ? String(chat) : null);
+    const link = await bot.settings(member, 'link');
+    const ticket = new URL(link.url).searchParams.get('start');
+    function startInChat(id) {
+      events.push({ update_id: id, message: { text: '/start '+ticket, chat: { type: 'private', id }, from: { first_name: 'Тест' } } });
+      return bot.updates();
+    }
+    const returnLinks = () => calls.filter(c => c.method === 'sendMessage' && c.reply_markup);
+    const before = returnLinks().length;
+    if (verifiedTelegram) {
+      await startInChat(chat + 10);
+      assert.equal(returnLinks().length, before);
+      assert.equal((await bot.settings(member)).pending, true);
+    }
+    await startInChat(chat);
+    if (!verifiedTelegram) {
+      assert.equal(returnLinks().length, before);
+      const pending = await bot.settings(member);
+      assert.equal(pending.linked, false);
+      assert.equal(pending.candidate, 'Тест');
+      assert.equal((await bot.settings(member, 'confirm')).linked, true);
+    }
+    const message = returnLinks().at(-1);
+    assert.equal(message.chat_id, String(chat));
+    const button = message.reply_markup.inline_keyboard[0][0];
+    assert.equal(button.text, 'Вернуться в личный кабинет');
+    const code = new URLSearchParams(new URL(button.url).hash.slice(1)).get('telegramReturn');
+    assert.equal(await bot.redeemReturn(code, 'another-account'), undefined);
+    assert.equal((await bot.redeemReturn(code)).owner, member);
+    assert.equal(await bot.redeemReturn(code), undefined);
   }
+  calls.length = 0;
   await query('INSERT INTO mypet.pets(id,owner,data) VALUES($1,$2,$3)',pet,owner,JSON.stringify({name:'Пипи',therapy:{[course]:{name:'Препарат',dose:'1',startOn:'2020-01-01',times:[time,early]}}}));
   await query("INSERT INTO mypet.pet_shares(id,pet_id,member,shared_email) VALUES($1,$2,$3,'')",randomUUID(),pet,viewer);
   for (const member of [viewer, owner]) await bot.settings(member,'subscribe',{pet,on:true});

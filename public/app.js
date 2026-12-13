@@ -454,24 +454,75 @@ function syncSubscriptionButton() {
   detailBell.disabled = subscriptionBusy;
 }
 
+let botStatusTimer;
+let botProfileBusy = false;
+
 async function refreshBot(action, data) {
-  botState=await request('/api/reminders'+(action?'/'+action:''),action?'POST':'GET',data);
-  $('bot-state').textContent=botState.linked?'Telegram подключён':botState.candidate?'Подключить чат: '+botState.candidate:'Подключите личный чат для напоминаний.';
-  show('bot-confirm',Boolean(botState.candidate));
-  show('bot-connect',!botState.linked && !botState.candidate);
-  if(botState.linked || botState.candidate){show('bot-open',false);show('bot-refresh',false);}
+  botState = await request('/api/reminders'+(action?'/'+action:''),action?'POST':'GET',data);
+  renderBotState();
+}
+
+function renderBotState() {
+  $('bot-state').textContent = botState.returnFailed ? 'Telegram подключён. Открыть кабинет можно из текущего профиля.'
+    : botState.linked ? 'Telegram подключён.'
+    : botState.candidate ? 'Подтвердите чат «' + botState.candidate + '» для уведомлений и возврата в кабинет из Telegram.'
+    : botState.pending ? 'Нажмите «Старт» в чате с ботом.'
+    : 'Подключите личный чат для напоминаний.';
+  show('bot-confirm', Boolean(botState.candidate));
+  show('bot-connect', !botState.linked && !botState.candidate);
+  $('bot-connect').textContent = botState.pending ? 'Открыть Telegram' : 'Подключить Telegram';
   syncSubscriptionButton();
+  clearTimeout(botStatusTimer);
+  if (botState.pending && !$('profile-view').hidden && !document.hidden) {
+    botStatusTimer = setTimeout(checkBotStatus, 3000);
+  }
 }
-$('bot-connect').onclick=async()=>{
-  try{
-    const {url}=await request('/api/reminders/link','POST');
-    $('bot-open').href=url;show('bot-open');show('bot-refresh');
-    $('bot-state').textContent='Откройте бота, нажмите «Старт», затем вернитесь для подтверждения.';
-  }catch(e){$('bot-state').textContent=e.message;}
+
+async function checkBotStatus() {
+  if (!botAvailable || $('profile-view').hidden || document.hidden || botProfileBusy) return;
+  try {
+    const response = await fetch('/api/reminders');
+    if (!response.ok) return;
+    if (botProfileBusy) return;
+    const state = await response.json();
+    if (botProfileBusy) return;
+    botState = state;
+    renderBotState();
+  } catch {
+    if (botState.pending) botStatusTimer = setTimeout(checkBotStatus, 5000);
+  }
+}
+
+$('bot-connect').onclick = async () => {
+  botProfileBusy = true;
+  $('bot-connect').disabled = true;
+  try {
+    const { url } = await request('/api/reminders/link', 'POST');
+    botState = { ...botState, pending: true };
+    renderBotState();
+    location.assign(url);
+  } catch (error) {
+    $('bot-state').textContent = error.message;
+  } finally {
+    botProfileBusy = false;
+    $('bot-connect').disabled = false;
+  }
 };
-for(const [id,action] of [['bot-refresh',''],['bot-confirm','confirm']]){
-  $(id).onclick=()=>refreshBot(action).catch(e=>{$('bot-state').textContent=e.message;});
-}
+$('bot-confirm').onclick = async () => {
+  botProfileBusy = true;
+  $('bot-confirm').disabled = true;
+  try {
+    await refreshBot('confirm');
+  } catch (error) {
+    $('bot-state').textContent = error.message;
+  } finally {
+    botProfileBusy = false;
+    $('bot-confirm').disabled = false;
+  }
+};
+document.addEventListener('visibilitychange', checkBotStatus);
+window.addEventListener('pageshow', checkBotStatus);
+
 function showSubscriptionStatus(id, message) {
   $(id).textContent = message;
   show(id, Boolean(message));
@@ -1096,7 +1147,8 @@ function detectTelegramMiniApp(parameters) {
 const launchParameters = new URLSearchParams(location.hash.slice(1).replace(/^\?/, ''));
 const miniApp = detectTelegramMiniApp(launchParameters);
 const initData = launchParameters.get('tgWebAppData');
-if (initData) history.replaceState(null, '', location.pathname + location.search);
+let telegramReturnCode = launchParameters.get('telegramReturn');
+if (initData || telegramReturnCode) history.replaceState(null, '', location.pathname + location.search);
 if (miniApp && window.visualViewport) {
   function syncMiniHeight() {
     document.body.style.setProperty('--mini-viewport-height', window.visualViewport.height + 'px');
@@ -1116,6 +1168,18 @@ async function initialize() {
   try {
     let session = await request('/api/session');
     let launchError = '';
+    let returnedFromTelegram = false;
+    if (telegramReturnCode) {
+      const code = telegramReturnCode;
+      telegramReturnCode = null;
+      try {
+        const signedIn = await request('/auth/telegram/return', 'POST', { code });
+        session = { ...session, ...signedIn, reminders: true };
+        returnedFromTelegram = true;
+      } catch (error) {
+        launchError = error.message;
+      }
+    }
     if (miniApp && session.telegram && !session.name) {
       if (initData) {
         try {
@@ -1147,9 +1211,9 @@ async function initialize() {
       if(calendarDay && /^\d{4}-\d{2}-\d{2}$/.test(calendarDay)){
         selectedDay=calendarDay;month.setFullYear(Number(calendarDay.slice(0,4)),Number(calendarDay.slice(5,7))-1,1);
         renderCalendar();switchView('calendar-view');saveCalendarDay('');
-      }else switchView('cabinet');
-      $('status').textContent = failed ? failureMessage : '';
-      show('status', failed);
+      }else switchView(returnedFromTelegram ? 'profile-view' : 'cabinet');
+      $('status').textContent = launchError || (failed ? failureMessage : '');
+      show('status', failed || Boolean(launchError));
     } else {
       show('login-header');
       $('google').disabled = !session.google;

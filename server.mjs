@@ -487,6 +487,12 @@ async function route(req, res) {
   }
 
   const session = await sessionFor(cookies.session);
+  if (req.method === 'POST' && path === '/auth/telegram/return') {
+    const { code } = (await body(req)) ?? {};
+    const account = await reminders.redeemReturn(code, session?.owner);
+    if (!account) throw fail(401, 'Ссылка на вход недействительна или срок её действия истёк.');
+    return startSession(res, cookies, account.owner, account.display_name || 'Пользователь Telegram', true);
+  }
   if (req.method === 'GET' && path === '/api/session') {
     return json(res, 200, { name: session?.name ?? null, demo, google, telegram, reminders:reminders.enabled && !session?.owner.startsWith('demo:') });
   }

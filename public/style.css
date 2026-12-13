@@ -373,7 +373,6 @@ body.signed-in.telegram-mini-app {
 #bot-profile { margin-bottom: 16px; }
 .bot-profile-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .bot-profile-actions > * { flex: 1 1 210px; min-width: 0; text-align: center; }
-.bot-profile-actions .secondary { border-color: #8cafd4; color: #174f84; }
 #logout { margin-top: auto; }
 #logout button { width: 100%; }
 .photo-action {
