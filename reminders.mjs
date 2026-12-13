@@ -34,29 +34,24 @@ export function startReminders({query, origin, complete, fail, background=true})
         WHERE owner=$1 AND candidate IS NOT NULL AND expires>now() RETURNING owner`,owner);
       if (!rows.length) throw fail(409,'Откройте свежую ссылку в Telegram.');
     }
-    if (action === 'subscribe' || action === 'zone') {
-      const [pet] = await query(`SELECT p.owner,z.zone FROM mypet.pets p LEFT JOIN mypet.bot_zones z ON z.pet=p.id
-        WHERE p.id=$1 AND (p.owner=$2 OR EXISTS(SELECT 1 FROM mypet.pet_shares WHERE pet_id=p.id AND member=$2))`,input.pet,owner);
-      if (!pet) throw fail(404,'Карточка недоступна.');
-      if (input.on === true || action === 'zone') {
-        if (action === 'zone' && pet.owner !== owner) throw fail(403,'Часовой пояс подтверждает владелец.');
-        if (!pet.zone && pet.owner === owner) {
-          const [zone] = await query('SELECT name FROM pg_timezone_names WHERE name=$1',input.zone);
-          if (!zone) throw fail(400,'Проверьте часовой пояс.');
-          await query('INSERT INTO mypet.bot_zones VALUES($1,$2) ON CONFLICT DO NOTHING',input.pet,zone.name);
-        } else if (!pet.zone) throw fail(409,'Сначала владелец должен подтвердить часовой пояс в терапии.');
-        if (action !== 'zone') {
-        const [linked] = await query('SELECT chat FROM mypet.bot_links WHERE owner=$1 AND chat IS NOT NULL',owner);
-        if (!linked) throw fail(409,'Подключите Telegram в профиле.');
-        await query('INSERT INTO mypet.bot_subs VALUES($1,$2) ON CONFLICT DO NOTHING',input.pet,owner);
-        }
-      } else await query('DELETE FROM mypet.bot_subs WHERE pet=$1 AND owner=$2',input.pet,owner);
+    if (action === 'subscribe') {
+      const [pet] = await query(`SELECT p.id FROM mypet.pets p
+        WHERE p.id=$1 AND (p.owner=$2 OR EXISTS(SELECT 1 FROM mypet.pet_shares WHERE pet_id=p.id AND member=$2))`, input.pet, owner);
+      if (!pet) throw fail(404, 'Карточка недоступна.');
+      if (input.on === true) {
+        const [linked] = await query('SELECT chat FROM mypet.bot_links WHERE owner=$1 AND chat IS NOT NULL', owner);
+        if (!linked) throw fail(409, 'Подключите Telegram в профиле.');
+        await query(`WITH default_zone AS (
+          INSERT INTO mypet.bot_zones(pet,zone) VALUES($1,'Europe/Moscow') ON CONFLICT DO NOTHING
+        )
+        INSERT INTO mypet.bot_subs(pet,owner) VALUES($1,$2) ON CONFLICT DO NOTHING`, pet.id, owner);
+      } else {
+        await query('DELETE FROM mypet.bot_subs WHERE pet=$1 AND owner=$2', pet.id, owner);
+      }
     }
     const [link] = await query('SELECT chat IS NOT NULL AS linked, CASE WHEN expires>now() THEN candidate_name END AS candidate FROM mypet.bot_links WHERE owner=$1',owner);
-    const zones = await query(`SELECT z.pet,z.zone FROM mypet.bot_zones z JOIN mypet.pets p ON p.id=z.pet
-      WHERE p.owner=$1 OR EXISTS(SELECT 1 FROM mypet.pet_shares a WHERE a.pet_id=p.id AND a.member=$1)`,owner);
     const subs = await query('SELECT pet FROM mypet.bot_subs WHERE owner=$1',owner);
-    return {...link,zones:Object.fromEntries(zones.map(z=>[z.pet,z.zone])), subscriptions:subs.map(s=>s.pet)};
+    return {...link,subscriptions:subs.map(s=>s.pet)};
   }
 
   const context = `SELECT j.*,j.day::text AS date,r.chat,r.editable,r.zone,p.data->>'name' AS pet_name,

@@ -461,7 +461,6 @@ async function refreshBot(action, data) {
   show('bot-connect',!botState.linked && !botState.candidate);
   if(botState.linked || botState.candidate){show('bot-open',false);show('bot-refresh',false);}
   syncSubscriptionButton();
-  if(selectedPet) updateBotZone(selectedPet);
 }
 $('bot-connect').onclick=async()=>{
   try{
@@ -481,16 +480,13 @@ function showSubscriptionStatus(id, message) {
 async function changeSubscription(on) {
   if (subscriptionBusy) return;
   const pet = selectedPet;
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   subscriptionBusy = true;
   syncSubscriptionButton();
   showSubscriptionStatus('detail-bell-status', '');
   try {
     if (!botAvailable) throw new Error('Telegram-уведомления пока недоступны.');
     if (on && !botState.linked) throw new Error('Подключите Telegram в разделе «Профиль».');
-    if (on && !pet.shared && !botState.zones?.[pet.id] &&
-        !confirm('Использовать часовой пояс '+zone+' для расписания питомца?')) return;
-    await refreshBot('subscribe', { pet: pet.id, on, zone });
+    await refreshBot('subscribe', { pet: pet.id, on });
     if (selectedPet !== pet || !detail.open) return;
     const message = botState.subscriptions.includes(pet.id) ? 'Напоминания включены.' : 'Напоминания выключены.';
     showSubscriptionStatus('detail-bell-status', message);
@@ -505,20 +501,7 @@ async function changeSubscription(on) {
 
 detailBell.onclick = () => changeSubscription(!botState.subscriptions.includes(selectedPet.id));
 
-function updateBotZone(pet) {
-  show('bot-zone',!pet.shared && !botState.zones?.[pet.id]);
-  $('bot-zone').textContent='Подтвердить часовой пояс · '+Intl.DateTimeFormat().resolvedOptions().timeZone;
-}
-$('bot-zone').onclick=async()=>{
-  const pet=selectedPet,zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
-  try {await refreshBot('zone',{pet:pet.id,zone});showSubscriptionStatus('bot-zone-status', 'Часовой пояс: '+zone);}
-  catch(e){showSubscriptionStatus('bot-zone-status', e.message);}
-};
-
 function openDetail(pet) {
-  updateBotZone(pet);
-  show('bot-therapy',botAvailable);
-  showSubscriptionStatus('bot-zone-status', botState.zones?.[pet.id] ? 'Часовой пояс: '+botState.zones[pet.id] : '');
   selectedPet = pet;
   showSubscriptionStatus('detail-bell-status', '');
   syncSubscriptionButton();

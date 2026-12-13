@@ -21,7 +21,7 @@ const bot=startReminders({query,origin:'https://example.test',fail:(status,msg)=
 try{
   await query('BEGIN');
   const pet=randomUUID(),course=randomUUID(),owner=randomUUID(),viewer=randomUUID();
-  const [{day,time,early}]=await query("SELECT to_char(now() AT TIME ZONE 'UTC','YYYY-MM-DD') AS day,to_char(now() AT TIME ZONE 'UTC','HH24:MI') AS time,to_char((now()+interval '15 min') AT TIME ZONE 'UTC','HH24:MI') AS early");
+  const [{day,time,early}]=await query("SELECT to_char(now() AT TIME ZONE 'Europe/Moscow','YYYY-MM-DD') AS day,to_char(now() AT TIME ZONE 'Europe/Moscow','HH24:MI') AS time,to_char((now()+interval '15 min') AT TIME ZONE 'Europe/Moscow','HH24:MI') AS early");
   for(const [member,chat] of [[owner,1234],[viewer,5678]]){
     await query("INSERT INTO mypet.accounts(owner,directory_id) VALUES($1,$2)",member,randomUUID());
     const link=await bot.settings(member,'link');
@@ -31,7 +31,8 @@ try{
   }
   await query('INSERT INTO mypet.pets(id,owner,data) VALUES($1,$2,$3)',pet,owner,JSON.stringify({name:'Пипи',therapy:{[course]:{name:'Препарат',dose:'1',startOn:'2020-01-01',times:[time,early]}}}));
   await query("INSERT INTO mypet.pet_shares(id,pet_id,member,shared_email) VALUES($1,$2,$3,'')",randomUUID(),pet,viewer);
-  for(const member of [owner,viewer]) await bot.settings(member,'subscribe',{pet,on:true,zone:'UTC'});
+  for (const member of [viewer, owner]) await bot.settings(member,'subscribe',{pet,on:true});
+  assert.equal((await query('SELECT zone FROM mypet.bot_zones WHERE pet=$1', pet))[0].zone, 'Europe/Moscow');
   const sent=()=>calls.filter(c=>c.method==='sendMessage' && c.reply_markup);
   await bot.deliveries();
   assert.equal(sent().length,4);

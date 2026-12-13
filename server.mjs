@@ -490,10 +490,10 @@ async function route(req, res) {
   if (req.method === 'GET' && path === '/api/session') {
     return json(res, 200, { name: session?.name ?? null, demo, google, telegram, reminders:reminders.enabled && !session?.owner.startsWith('demo:') });
   }
-  const reminderApi = /^\/api\/reminders(?:\/(link|confirm|subscribe|zone))?$/.exec(path);
+  const reminderApi = /^\/api\/reminders(?:\/(link|confirm|subscribe))?$/.exec(path);
   if (reminderApi && req.method === (reminderApi[1] ? 'POST' : 'GET')) {
     if (!session || session.owner.startsWith('demo:')) throw fail(401,'Войдите в аккаунт.');
-    return json(res,200,await reminders.settings(session.owner,reminderApi[1],['subscribe','zone'].includes(reminderApi[1]) ? await body(req) : {}));
+    return json(res,200,await reminders.settings(session.owner,reminderApi[1],reminderApi[1] === 'subscribe' ? await body(req) : {}));
   }
   const members = /^\/api\/pets\/([0-9a-f-]{36})\/members$/.exec(path);
   if (members && req.method === 'GET') {
