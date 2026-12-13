@@ -515,9 +515,34 @@ body.signed-in.telegram-mini-app {
 .calendar-agenda h2 { font-size: 21px; }
 .agenda-periods, .agenda-period { display: grid; gap: 8px; }
 .agenda-periods { gap: 14px; }
-.agenda-period h3 { margin: 0; font-size: 15px; color: var(--muted); }
-.agenda-slot { border: 1px solid #a9cbea; border-radius: 17px; background: #f7fbff; overflow: hidden; }
-.agenda-time { display: flex; align-items: center; gap: 7px; margin: 0; padding: 8px 12px; background: #e8f4ff; color: #174f84; }
+.agenda-period {
+  --period-ink: #384875;
+  --period-line: #b4bfe2;
+  --period-tint: #e8ecfa;
+  --period-paper: #f7f8ff;
+}
+.agenda-period[data-period="morning"] {
+  --period-ink: #744519;
+  --period-line: #ebc797;
+  --period-tint: #fff0dc;
+  --period-paper: #fffbf5;
+}
+.agenda-period[data-period="day"] {
+  --period-ink: #174f84;
+  --period-line: #a9cbea;
+  --period-tint: #e5f3ff;
+  --period-paper: #f7fbff;
+}
+.agenda-period[data-period="evening"] {
+  --period-ink: #62428b;
+  --period-line: #cab7e7;
+  --period-tint: #f0e8ff;
+  --period-paper: #fbf8ff;
+}
+.agenda-period h3 { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 15px; color: var(--period-ink); }
+.agenda-period h3 .nav-icon { width: 20px; height: 20px; }
+.agenda-slot { border: 1px solid var(--period-line); border-radius: 17px; background: var(--period-paper); overflow: hidden; }
+.agenda-time { display: flex; align-items: center; gap: 7px; margin: 0; padding: 8px 12px; background: var(--period-tint); color: var(--period-ink); }
 .agenda-time .nav-icon { width: 18px; height: 18px; }
 .agenda-medications { margin: 0; padding: 0; list-style: none; }
 .agenda-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 8px; padding: 4px 8px 4px 12px; }

@@ -1004,10 +1004,10 @@ function agendaRow(entry) {
 }
 
 const agendaPeriods = [
-  { title: 'Ночь', end: '06:00' },
-  { title: 'Утро', end: '12:00' },
-  { title: 'День', end: '18:00' },
-  { title: 'Вечер', end: '24:00' },
+  { key: 'night', title: 'Ночь', end: '06:00' },
+  { key: 'morning', title: 'Утро', end: '12:00' },
+  { key: 'day', title: 'День', end: '18:00' },
+  { key: 'evening', title: 'Вечер', end: '24:00' },
 ];
 
 function renderAgenda() {
@@ -1021,12 +1021,17 @@ function renderAgenda() {
 
   let start = '00:00';
   const periods = [];
-  for (const { title, end } of agendaPeriods) {
+  for (const { key, title, end } of agendaPeriods) {
     const slots = [...timeline].filter(([time]) => time >= start && time < end);
     start = end;
     if (!slots.length) continue;
     const period = element('section', '', 'agenda-period');
-    period.append(element('h3', title));
+    period.dataset.period = key;
+    const periodHeading = element('h3');
+    const icon = $('agenda-period-icon').content.cloneNode(true);
+    icon.querySelector('use').setAttribute('href', '#agenda-' + key + '-icon');
+    periodHeading.append(icon, title);
+    period.append(periodHeading);
     for (const [time, medications] of slots) {
       const slot = element('div', '', 'agenda-slot');
       const heading = element('h4', '', 'agenda-time');
