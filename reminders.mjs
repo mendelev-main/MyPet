@@ -87,33 +87,73 @@ export function startReminders({query, origin, complete, fail, background=true})
   const context = `SELECT j.*,j.day::text AS date,r.chat,r.editable,r.zone,p.data->>'name' AS pet_name,
     p.data->'therapy'->j.course AS drug,p.data->'therapyMarks'->(j.course||'/'||j.day::text||'/'||j.slot) AS current_mark
     FROM mypet.bot_jobs j JOIN mypet.bot_recipients r USING(pet,owner) JOIN mypet.pets p ON p.id=j.pet`;
-  async function deliver(id) {
-    const [j] = await query(context+` WHERE j.id=$1 AND j.due<=now() AND now()<j.until_at AND
+  async function deliver({ id, lease }) {
+    const [j] = await query(context+` WHERE j.id=$1 AND NOT j.sent AND j.retry=$2::timestamptz
+      AND j.due<=now() AND now()<j.until_at AND
       ((j.kind='done' AND p.data->'therapyMarks'->(j.course||'/'||j.day::text||'/'||j.slot)=j.mark) OR
        (j.kind<>'done' AND p.data->'therapyMarks'->(j.course||'/'||j.day::text||'/'||j.slot)->>'actualTime' IS NULL
-        AND EXISTS(SELECT 1 FROM mypet.bot_schedule s WHERE (s.pet,s.owner,s.course,s.day,s.slot,s.kind,s.due)=(j.pet,j.owner,j.course,j.day,j.slot,j.kind,j.due))))`,id);
+        AND EXISTS(SELECT 1 FROM mypet.bot_schedule s WHERE (s.pet,s.owner,s.course,s.day,s.slot,s.kind,s.due)=(j.pet,j.owner,j.course,j.day,j.slot,j.kind,j.due))))`, id, lease);
     if (!j) return;
-    const buttons = [[{text:'Открыть календарь',url:origin+'/?calendar='+j.date}]];
-    if (j.editable && j.kind!=='done') buttons.unshift([{text:'Отметить выполненным',callback_data:'mark:'+id}]);
+
+    const buttons = [[{ text:'Открыть календарь', url:origin+'/?calendar='+j.date }]];
+    if (j.editable && j.kind !== 'done') buttons.unshift([{ text:'Отметить выполненным', callback_data:'mark:'+id }]);
+    // Close the job before sending. Telegram does not accept an idempotency key.
+    const [reserved] = await query(`UPDATE mypet.bot_jobs SET sent=true
+      WHERE id=$1 AND retry=$2::timestamptz AND NOT sent RETURNING id`, id, lease);
+    if (!reserved) return;
+
+    let message;
     try {
-      const msg = await api('sendMessage',{chat_id:j.chat,text:reminderMessage(j.kind,j.pet_name,j.mark||j.drug,j.slot,j.mark),reply_markup:{inline_keyboard:buttons}});
-      await query('UPDATE mypet.bot_jobs SET sent=true,message_id=$2 WHERE id=$1 AND due=$3',id,msg.message_id,j.due);
-      if (j.kind==='done') {
-        const previous=await query("SELECT message_id FROM mypet.bot_jobs WHERE owner=$1 AND pet=$2 AND course=$3 AND day=$4 AND slot=$5 AND kind<>'done' AND message_id IS NOT NULL",j.owner,j.pet,j.course,j.date,j.slot);
-        for (const row of previous) await api('editMessageReplyMarkup',{chat_id:j.chat,message_id:Number(row.message_id),reply_markup:{inline_keyboard:buttons}}).catch(()=>{});
+      message = await api('sendMessage', {
+        chat_id:j.chat, text:reminderMessage(j.kind,j.pet_name,j.mark||j.drug,j.slot,j.mark),
+        reply_markup:{ inline_keyboard:buttons },
+      });
+    } catch (error) {
+      if (error.code === 403) {
+        await query('UPDATE mypet.bot_links SET chat=NULL WHERE chat=$1', j.chat);
+      } else if (error.code === 429) {
+        // Telegram explicitly refused this send, so retrying is safe.
+        await query(`UPDATE mypet.bot_jobs SET sent=false,retry=now()+$3*interval '1 second'
+          WHERE id=$1 AND retry=$2::timestamptz`, id, lease, error.delay ?? 60);
+      } else {
+        console.error('Telegram send result unavailable', id, error.code || 'network');
       }
-    } catch (e) {
-      if(e.code===403) await query('UPDATE mypet.bot_links SET chat=NULL WHERE chat=$1',j.chat);
-      if(e.delay) await query("UPDATE mypet.bot_jobs SET retry=now()+$2*interval '1 second' WHERE id=$1",id,e.delay);
+      return;
+    }
+    await query('UPDATE mypet.bot_jobs SET message_id=$3 WHERE id=$1 AND retry=$2::timestamptz', id, lease, message.message_id);
+    if (j.kind === 'done') {
+      const previous = await query(`SELECT message_id FROM mypet.bot_jobs
+        WHERE owner=$1 AND pet=$2 AND course=$3 AND day=$4 AND slot=$5 AND kind<>'done' AND message_id IS NOT NULL`,
+      j.owner,j.pet,j.course,j.date,j.slot);
+      for (const row of previous) {
+        await api('editMessageReplyMarkup',{ chat_id:j.chat,message_id:Number(row.message_id),reply_markup:{inline_keyboard:buttons} }).catch(()=>{});
+      }
     }
   }
+
+  let legacyJobsChecked = false;
+  async function closeLegacyAttempts() {
+    // The old worker sent these jobs but could not compare a JS Date to their full-precision due time.
+    // The durable marker makes recovery safe across restarts without changing the queue schema.
+    const closed = await query(`WITH repair AS (
+      INSERT INTO mypet.oauth(state,verifier,expires)
+      VALUES('maintenance:telegram-precision-v1','',9007199254740991) ON CONFLICT DO NOTHING RETURNING state
+    )
+    UPDATE mypet.bot_jobs SET sent=true
+    WHERE EXISTS(SELECT 1 FROM repair) AND kind='done' AND NOT sent AND retry IS NOT NULL
+      AND due<>date_trunc('milliseconds',due) RETURNING id`);
+    if (closed.length) console.log('Closed legacy Telegram completion attempts:', closed.length);
+    legacyJobsChecked = true;
+  }
+
   async function deliveries() {
+    if (!legacyJobsChecked) await closeLegacyAttempts();
     await query(`INSERT INTO mypet.bot_jobs(pet,owner,course,day,slot,kind,due,until_at)
       SELECT * FROM mypet.bot_schedule ON CONFLICT DO NOTHING`);
     const rows = await query(`UPDATE mypet.bot_jobs SET retry=now()+interval '2 minutes' WHERE id IN
       (SELECT id FROM mypet.bot_jobs WHERE NOT sent AND due<=now() AND until_at>now() AND (retry IS NULL OR retry<=now())
-       ORDER BY due LIMIT 5 FOR UPDATE SKIP LOCKED) RETURNING id`);
-    for(const row of rows) await deliver(row.id);
+       ORDER BY due LIMIT 5 FOR UPDATE SKIP LOCKED) RETURNING id,retry::text AS lease`);
+    for (const row of rows) await deliver(row);
     await query("DELETE FROM mypet.bot_jobs WHERE due<now()-interval '30 days' AND (sent OR until_at<now())");
   }
   let offset=0;

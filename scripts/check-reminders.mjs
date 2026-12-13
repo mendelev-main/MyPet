@@ -61,15 +61,33 @@ try{
   await query("INSERT INTO mypet.pet_shares(id,pet_id,member,shared_email) VALUES($1,$2,$3,'')",randomUUID(),pet,viewer);
   for (const member of [viewer, owner]) await bot.settings(member,'subscribe',{pet,on:true});
   assert.equal((await query('SELECT zone FROM mypet.bot_zones WHERE pet=$1', pet))[0].zone, 'Europe/Moscow');
+  const [{ yesterday }] = await query("SELECT to_char((now() AT TIME ZONE 'Europe/Moscow')::date-1,'YYYY-MM-DD') AS yesterday");
+  const markFor = slot => ({therapyId:course,day:yesterday,time:slot,actualTime:time,actor:'Анна',name:'Препарат',dose:'1'});
+  const writeMarks = async slots => {
+    const marks = Object.fromEntries(slots.map(slot => [[course,yesterday,slot].join('/'),markFor(slot)]));
+    await query("UPDATE mypet.pets SET data=data||jsonb_build_object('therapyMarks',$2::jsonb) WHERE id=$1", pet, JSON.stringify(marks));
+  };
+  await writeMarks(['00:00']);
+  await query(`UPDATE mypet.bot_jobs SET due=date_trunc('milliseconds',now())-interval '1 second'+interval '456 microseconds',
+    retry=now()-interval '1 second' WHERE pet=$1 AND kind='done'`, pet);
+
   const sent=()=>calls.filter(c=>c.method==='sendMessage' && c.reply_markup);
   await bot.deliveries();
   assert.equal(sent().length,4);
   assert.equal(sent().filter(c=>c.text.startsWith('Скоро')).length,2);
   assert.equal(sent().filter(c=>c.reply_markup.inline_keyboard.length===2).length,2);
-  const mark={therapyId:course,day,time,actualTime:time,actor:'Анна',name:'Препарат',dose:'1'};
-  await query("UPDATE mypet.pets SET data=data||jsonb_build_object('therapyMarks',$2::jsonb) WHERE id=$1",pet,JSON.stringify({[[course,day,time].join('/')]:mark}));
-  await bot.deliveries(); await bot.deliveries();
-  assert.equal(sent().filter(c=>c.text.includes('Анна')).length,2);
+  await writeMarks(['00:00','01:00','02:00','03:00','04:00','05:00','06:00']);
+  await query(`UPDATE mypet.bot_jobs SET due=date_trunc('milliseconds',now())-interval '1 second'+interval '456 microseconds'
+    WHERE pet=$1 AND kind='done' AND NOT sent`, pet);
+  for (let pass=0; pass<4; pass++) await bot.deliveries();
+  await query("UPDATE mypet.bot_jobs SET retry=now()-interval '1 second' WHERE pet=$1", pet);
+  await bot.deliveries();
+  const confirmations = sent().filter(c => c.text.includes('Анна'));
+  assert.equal(confirmations.length, 12);
+  for (const chat of ['1234', '5678']) {
+    assert.equal(confirmations.filter(c => c.chat_id === chat).length, 6);
+  }
+  assert.equal((await query("SELECT count(*)::int AS count FROM mypet.bot_jobs WHERE pet=$1 AND kind='done' AND message_id IS NOT NULL", pet))[0].count, 12);
   await query('DELETE FROM mypet.pet_shares WHERE pet_id=$1',pet);
   assert.equal((await bot.settings(viewer)).subscriptions.length,0);
   console.log('Telegram reminders: linking, subscriptions, early, due, confirmation, permissions and deduplication passed.');
