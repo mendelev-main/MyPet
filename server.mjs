@@ -1,3 +1,4 @@
+import { startReminders } from './reminders.mjs';
 import { createServer } from 'node:http';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -408,9 +409,14 @@ async function saveTherapy(req, res, session, petId, therapyId) {
 
 const clockTime = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
-async function markTherapy(req, res, session, petId, therapyId) {
+async function completeTherapy(session, petId, therapyId, input) {
   if (!session) throw fail(401, 'Войдите в личный кабинет.');
-  const { day, time, actualTime } = (await body(req)) ?? {};
+  const { day, time } = input ?? {};
+  let { actualTime } = input ?? {};
+  if (actualTime && reminders.enabled) {
+    const [zone] = await query('SELECT zone FROM mypet.bot_zones WHERE pet=$1',petId);
+    if(zone) actualTime=new Intl.DateTimeFormat('en-GB',{timeZone:zone.zone,hour:'2-digit',minute:'2-digit'}).format(new Date());
+  }
   const latest = new Date(Date.now() + 14 * 3_600_000).toISOString().slice(0, 10);
   if (!therapyDate(day) || day > latest || typeof time !== 'string' || !clockTime.test(time) ||
       (actualTime !== null && (typeof actualTime !== 'string' || !clockTime.test(actualTime)))) {
@@ -422,15 +428,23 @@ async function markTherapy(req, res, session, petId, therapyId) {
   const key = [therapyId, day, time].join('/');
   const course = data.therapy?.[therapyId];
   const previous = data.therapyMarks?.[key];
-  if (!previous && (!course || course.startOn > day || (course.endOn && course.endOn < day) || !course.times.includes(time))) {
+  if ((!previous || (actualTime && !previous.actualTime)) && (!course || course.startOn > day || (course.endOn && course.endOn < day) || !course.times.includes(time))) {
     throw fail(404, 'Назначение на это время не найдено.');
   }
-  const mark = { day, time, therapyId, name: previous?.name ?? course.name, dose: previous?.dose ?? course.dose, actualTime };
+  if (actualTime && previous?.actualTime) return previous;
+  const mark = { day, time, therapyId, actor: session.name, name: previous?.name ?? course.name, dose: previous?.dose ?? course.dose, actualTime };
+  const available = schema ? "(p.data->'therapyMarks'->$3->>'actualTime') IS NULL"
+    : "json_extract(p.data, '$.therapyMarks.' || char(34) || $3 || char(34) || '.actualTime') IS NULL";
   const [updated] = await query(`UPDATE ${tables.pets} AS p SET data = ${setTherapyMark}
-    WHERE p.id = $1 AND ${fullPetAccess('$2')} RETURNING id`, petId, session.owner, key, JSON.stringify(mark));
-  if (!updated) throw fail(404, 'Карточка не найдена.');
-  return json(res, 200, mark);
+    WHERE p.id = $1 AND ${fullPetAccess('$2')} ${actualTime ? 'AND '+available : ''} RETURNING id`, petId, session.owner, key, JSON.stringify(mark));
+  if (updated) return mark;
+  const [latestPet] = await query(`SELECT p.data FROM ${tables.pets} p WHERE p.id=$1 AND ${fullPetAccess('$2')}`,petId,session.owner);
+  if (!latestPet) throw fail(404,'Карточка недоступна.');
+  const latestData = typeof latestPet.data==='string' ? JSON.parse(latestPet.data) : latestPet.data;
+  return latestData.therapyMarks[key];
 }
+
+const reminders = startReminders({query,origin,complete:completeTherapy,fail});
 
 async function route(req, res) {
   const url = new URL(req.url, origin);
@@ -474,7 +488,25 @@ async function route(req, res) {
 
   const session = await sessionFor(cookies.session);
   if (req.method === 'GET' && path === '/api/session') {
-    return json(res, 200, { name: session?.name ?? null, demo, google, telegram });
+    return json(res, 200, { name: session?.name ?? null, demo, google, telegram, reminders:reminders.enabled && !session?.owner.startsWith('demo:') });
+  }
+  const reminderApi = /^\/api\/reminders(?:\/(link|confirm|subscribe|zone))?$/.exec(path);
+  if (reminderApi && req.method === (reminderApi[1] ? 'POST' : 'GET')) {
+    if (!session || session.owner.startsWith('demo:')) throw fail(401,'Войдите в аккаунт.');
+    return json(res,200,await reminders.settings(session.owner,reminderApi[1],['subscribe','zone'].includes(reminderApi[1]) ? await body(req) : {}));
+  }
+  const members = /^\/api\/pets\/([0-9a-f-]{36})\/members$/.exec(path);
+  if (members && req.method === 'GET') {
+    if (!session) throw fail(401,'Войдите в аккаунт.');
+    const subscribed = reminders.enabled ? 'EXISTS(SELECT 1 FROM mypet.bot_recipients r WHERE r.pet=$1 AND r.owner=m.member)' : '0';
+    const rows = await query(`WITH visible AS (SELECT p.owner FROM ${tables.pets} p WHERE p.id=$1 AND
+      (p.owner=$2 OR EXISTS(SELECT 1 FROM ${tables.pet_shares} a WHERE a.pet_id=p.id AND a.member=$2))),
+      members AS (SELECT owner AS member,2 AS level FROM visible UNION ALL SELECT s.member,s.full_access
+      FROM ${tables.pet_shares} s,visible WHERE s.pet_id=$1)
+      SELECT a.display_name,m.level,${subscribed} AS subscribed FROM members m LEFT JOIN ${tables.accounts} a ON a.owner=m.member
+      ORDER BY m.level DESC,a.display_name`,members[1],session.owner);
+    if (!rows.length) throw fail(404,'Карточка недоступна.');
+    return json(res,200,rows.map(r=>({name:r.display_name||'Владелец',level:r.level,subscribed:Boolean(r.subscribed)})));
   }
   const accountSearch = /^\/api\/pets\/([0-9a-f-]{36})\/share-accounts$/.exec(path);
   if (accountSearch && req.method === 'GET') return searchShareAccounts(res, session, accountSearch[1], url.searchParams.get('q'));
@@ -487,7 +519,7 @@ async function route(req, res) {
   const therapy = /^\/api\/pets\/([0-9a-f-]{36})\/therapy\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/.exec(path);
   if (therapy && req.method === 'PUT') return saveTherapy(req, res, session, therapy[1], therapy[2]);
   const therapyMark = /^\/api\/pets\/([0-9a-f-]{36})\/therapy\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\/mark$/.exec(path);
-  if (therapyMark && req.method === 'PUT') return markTherapy(req, res, session, therapyMark[1], therapyMark[2]);
+  if (therapyMark && req.method === 'PUT') return json(res,200,await completeTherapy(session,therapyMark[1],therapyMark[2],await body(req)));
   if (path === '/api/pets' && ['GET', 'POST'].includes(req.method)) {
     if (!session) throw fail(401, 'Войдите в личный кабинет.');
     if (req.method === 'GET') {

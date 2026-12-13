@@ -137,6 +137,11 @@
     <section id="profile-view" class="workspace-view" aria-labelledby="profile-title" hidden>
       <h1 id="profile-title">Профиль<svg class="nav-icon workspace-heading-icon" aria-hidden="true"><use href="#person-icon"></use></svg></h1>
       <div class="profile-card"><svg class="nav-icon" aria-hidden="true"><use href="#person-icon"></use></svg><span id="username"></span></div>
+      <section id="bot-profile" class="detail-panel glass-surface" hidden><h3>Напоминания в Telegram</h3>
+        <p id="bot-state" role="status"></p><button id="bot-connect">Подключить Telegram</button>
+        <a id="bot-open" target="_blank" rel="noopener" hidden>Открыть бота в Telegram</a>
+        <button id="bot-refresh" hidden>Проверить подключение</button><button id="bot-confirm" hidden>Подтвердить</button>
+      </section>
       <form method="post" action="/auth/logout" id="logout"><button class="danger">Выйти из аккаунта</button></form>
     </section>
   </main>
@@ -161,6 +166,7 @@
     </div>
     <nav class="detail-sections" aria-label="Разделы карточки">
       <button type="button" class="glass-surface" data-detail-section="health" aria-pressed="true"><svg class="nav-icon" aria-hidden="true"><use href="#health-icon"></use></svg>Здоровье</button>
+      <button type="button" class="glass-surface" data-detail-section="about" aria-pressed="false"><svg class="nav-icon" aria-hidden="true"><use href="#paw-shape"></use></svg>О питомце</button>
       <button type="button" class="glass-surface" data-detail-section="care" aria-pressed="false"><svg class="nav-icon" aria-hidden="true"><use href="#calendar-icon"></use></svg>Уход</button>
       <button type="button" class="glass-surface" data-detail-section="food" aria-pressed="false"><svg class="nav-icon" aria-hidden="true"><use href="#food-icon"></use></svg>Питание</button>
       <button type="button" class="glass-surface" data-detail-section="notes" aria-pressed="false"><svg class="nav-icon" aria-hidden="true"><use href="#notes-icon"></use></svg>Заметки</button>
@@ -204,11 +210,13 @@
           <label class="wide">Указания и заметки<textarea name="instructions" maxlength="500" rows="3"></textarea></label>
           <div class="actions wide"><button class="primary" id="therapy-save">Сохранить</button><button type="button" id="therapy-cancel">Отмена</button></div>
         </form>
+        <div id="bot-therapy" hidden><button type="button" class="secondary" id="bot-zone" hidden></button><label><input id="bot-sub" type="checkbox"> Напоминать мне в Telegram</label><p id="bot-sub-status" role="status"></p></div>
         <p id="therapy-status" role="status" hidden></p>
         <p id="therapy-empty" class="field-hint">Препараты ещё не добавлены.</p>
         <ul class="vaccine-list" id="therapy-list"></ul>
       </section>
     </section>
+    <section class="detail-panel glass-surface" id="detail-about" hidden><h3>О питомце</h3><dl id="about-data"></dl><h3>У кого есть доступ</h3><ul id="about-members" class="vaccine-list" aria-live="polite"></ul></section>
     <section class="detail-panel glass-surface" id="detail-care" hidden><h3>Уход</h3><p>Записей об уходе пока нет.</p></section>
     <section class="detail-panel glass-surface" id="detail-food" hidden><h3>Питание</h3><p>Записей о питании пока нет.</p></section>
     <section class="detail-panel glass-surface" id="detail-notes" hidden><h3>Заметки</h3><p id="detail-note"></p></section>

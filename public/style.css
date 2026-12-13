@@ -250,7 +250,7 @@ button:disabled { opacity: .65; cursor: wait; }
   -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
 }
 .action-list button { width: 100%; justify-content: flex-start; background-color: #ffffffb3; }
-.detail-sections { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin: 14px 0; }
+.detail-sections { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; margin: 14px 0; }
 .detail-sections button { min-width: 0; padding: 5px 2px; gap: 3px; flex-direction: column; font-size: clamp(10px, 2.7vw, 14px); }
 .detail-sections .nav-icon { width: 18px; height: 18px; }
 .detail-sections button[aria-pressed="true"] { background: linear-gradient(150deg,#358dc9,#185eac); color: #fff; }
@@ -548,3 +548,8 @@ body.signed-in.telegram-mini-app {
 .share-result-action { flex: none; font-size: 13px; color: var(--blue); }
 .share-identity { min-width: 0; display: grid; gap: 3px; overflow-wrap: anywhere; }
 .share-identity small { color: var(--muted); font-weight: 500; font-size: 12px; }
+
+#about-data {display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 14px}
+#about-data dd {margin:0;overflow-wrap:anywhere}
+#about-members li {display:grid;gap:4px;padding:12px;border-radius:16px;background:#edf6ff;overflow-wrap:anywhere}
+#bot-therapy input {width:auto;min-height:auto}

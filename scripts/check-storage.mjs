@@ -96,7 +96,7 @@ const server = spawn(process.execPath, ['--import', fetchFixture, 'server.mjs'],
   env: {
     ...process.env, HOST: '127.0.0.1', PORT: port, APP_ORIGIN: origin,
     NODE_ENV: 'test', DATA_DIR: dataDir, DATABASE_URL: database, DEMO_ENABLED: 'true',
-    TELEGRAM_CLIENT_ID: '1234', TELEGRAM_CLIENT_SECRET: 'test-telegram-secret',
+    TELEGRAM_BOT_TOKEN: '', TELEGRAM_CLIENT_ID: '1234', TELEGRAM_CLIENT_SECRET: 'test-telegram-secret',
     GOOGLE_CLIENT_ID: 'test-oauth-client', GOOGLE_CLIENT_SECRET: 'test-oauth-secret',
   },
   stdio: ['ignore', 'ignore', 'inherit'],
@@ -273,6 +273,11 @@ try {
     assert.equal((await call(sharePath, 'POST', ownerCookie, { recipientId: results[0].id })).status, 204);
     const telegramShare = (await (await call(sharePath, 'GET', ownerCookie)).json())[0];
     assert.equal(telegramShare.fullAccess, false);
+    const memberRows=await (await call(path+'/members','GET',telegramSession)).json();
+    assert.equal(memberRows.length,2);
+    assert.deepEqual(memberRows.map(row=>Number(row.level)),[2,0]);
+    assert.ok(memberRows.every(row=>!row.subscribed && typeof row.name==='string'));
+    assert.equal((await call(path+'/members','GET',guestCookie)).status,404);
     assert.equal(telegramShare.username, 'mypet_test_fixture');
     assert.equal(telegramShare.email, '');
     assert.equal((await (await call('/api/pets', 'GET', telegramSession)).json()).length, 1);
@@ -348,13 +353,13 @@ try {
     assert.equal((await marked.json()).actualTime, '08:07');
     const changedTime = await call(markPath, 'PUT', ownerCookie, { ...mark, actualTime: '08:15' });
     assert.equal(changedTime.status, 200);
-    assert.equal((await changedTime.json()).actualTime, '08:15');
+    assert.equal((await changedTime.json()).actualTime, '08:07');
     assert.equal((await call(therapyPath, 'PUT', ownerCookie, { ...ongoing, times: ['09:00'], endOn: '2024-03-01' })).status, 200);
     assert.equal((await call(path, 'PUT', ownerCookie, pet)).status, 200);
     const profile = (await (await call('/api/pets', 'GET', ownerCookie)).json())[0];
     assert.equal(profile.therapy[therapyId].instructions, ongoing.instructions);
     const markId = therapyId + '/2024-02-02/08:00';
-    assert.equal(profile.therapyMarks[markId].actualTime, '08:15');
+    assert.equal(profile.therapyMarks[markId].actualTime, '08:07');
     const cleared = await call(markPath, 'PUT', ownerCookie, { ...mark, actualTime: null });
     assert.equal(cleared.status, 200);
     assert.equal((await cleared.json()).actualTime, null);
@@ -379,3 +384,5 @@ try {
   await exited;
   await rm(dataDir, { recursive: true, force: true });
 }
+
+if (database) execFileSync(process.execPath, ['scripts/check-reminders.mjs'], { stdio: 'inherit' });

@@ -7,3 +7,5 @@
 !telegram-mini.mjs
 !public/
 !public/**
+
+!reminders.mjs

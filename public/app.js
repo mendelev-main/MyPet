@@ -135,6 +135,7 @@ function setDetailMenu(open) {
 }
 
 function switchDetailSection(section) {
+  if(section==="about") void renderAbout(selectedPet);
   for (const tab of detailTabs) {
     const name = tab.dataset.detailSection;
     tab.setAttribute('aria-pressed', String(name === section));
@@ -424,7 +425,73 @@ therapyForm.onsubmit = async (event) => {
   }
 };
 
+async function renderAbout(pet) {
+  const values = [['Имя',pet.name],['Вид',pet.species],['Порода',pet.breed],['Пол',pet.sex],
+    ['Дата рождения',pet.birthday && formatPetDate(pet.birthday)],['Возраст',pet.birthday && formatAge(pet.birthday,new Date())],
+    ['Вес',pet.weight != null && weightFormat.format(pet.weight)+' кг']];
+  $('about-data').replaceChildren(...values.flatMap(([label,value])=>[element('dt',label),element('dd',value||'—')]));
+  const list=$('about-members');
+  list.replaceChildren();
+  try {
+    const rows=await request('/api/pets/'+pet.id+'/members');
+    if(selectedPet!==pet) return;
+    list.replaceChildren(...rows.map(member=>{
+      const li=element('li');
+      li.append(element('strong',member.name),element('span',['Просмотр','Полный доступ','Владелец'][member.level]),
+        element('small',member.subscribed?'Уведомления включены':'Уведомления выключены'));
+      return li;
+    }));
+  } catch(error){if(selectedPet===pet) list.textContent=error.message;}
+}
+
+let botAvailable=false, botState={subscriptions:[]};
+async function refreshBot(action, data) {
+  botState=await request('/api/reminders'+(action?'/'+action:''),action?'POST':'GET',data);
+  $('bot-state').textContent=botState.linked?'Telegram подключён':botState.candidate?'Подключить чат: '+botState.candidate:'Подключите личный чат для напоминаний.';
+  show('bot-confirm',Boolean(botState.candidate));
+  show('bot-connect',!botState.linked && !botState.candidate);
+  if(botState.linked || botState.candidate){show('bot-open',false);show('bot-refresh',false);}
+  $('bot-sub').checked=botState.subscriptions.includes(selectedPet?.id);
+  if(selectedPet) updateBotZone(selectedPet);
+}
+$('bot-connect').onclick=async()=>{
+  try{
+    const {url}=await request('/api/reminders/link','POST');
+    $('bot-open').href=url;show('bot-open');show('bot-refresh');
+    $('bot-state').textContent='Откройте бота, нажмите «Старт», затем вернитесь для подтверждения.';
+  }catch(e){$('bot-state').textContent=e.message;}
+};
+for(const [id,action] of [['bot-refresh',''],['bot-confirm','confirm']]){
+  $(id).onclick=()=>refreshBot(action).catch(e=>{$('bot-state').textContent=e.message;});
+}
+$('bot-sub').onchange=async()=>{
+  const pet=selectedPet, input=$('bot-sub');
+  const zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
+  input.disabled=true;
+  try {
+    if(input.checked && !botState.linked) throw new Error('Подключите Telegram в профиле.');
+    if(input.checked && !pet.shared && !botState.zones?.[pet.id] && !confirm('Использовать часовой пояс '+zone+' для расписания питомца?')){input.checked=false;return;}
+    await refreshBot('subscribe',{pet:pet.id,on:input.checked,zone});
+    $('bot-sub-status').textContent=input.checked?'Напоминания включены.':'Напоминания выключены.';
+  }catch(e){input.checked=botState.subscriptions.includes(pet.id);$('bot-sub-status').textContent=e.message;}
+  finally{input.disabled=false;}
+};
+
+function updateBotZone(pet) {
+  show('bot-zone',!pet.shared && !botState.zones?.[pet.id]);
+  $('bot-zone').textContent='Подтвердить часовой пояс · '+Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+$('bot-zone').onclick=async()=>{
+  const pet=selectedPet,zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
+  try {await refreshBot('zone',{pet:pet.id,zone});$('bot-sub-status').textContent='Часовой пояс: '+zone;}
+  catch(e){$('bot-sub-status').textContent=e.message;}
+};
+
 function openDetail(pet) {
+  updateBotZone(pet);
+  show('bot-therapy',botAvailable);
+  $('bot-sub-status').textContent=botState.zones?.[pet.id]?'Часовой пояс: '+botState.zones[pet.id]:'';
+  $('bot-sub').checked=botState.subscriptions.includes(pet.id);
   selectedPet = pet;
   $('pet-detail-title').textContent = pet.name;
   $('detail-photo').replaceChildren(petPicture(pet));
@@ -843,6 +910,7 @@ function switchView(view) {
   }
   workspace.scrollTop = 0;
   if (view === 'calendar-view') renderAgenda();
+  if (view === 'profile-view' && botAvailable) refreshBot().catch(e=>{$('bot-state').textContent=e.message;});
 }
 for (const tab of tabs) tab.onclick = () => switchView(tab.dataset.view);
 
@@ -993,6 +1061,8 @@ if (miniApp && window.visualViewport) {
 
 $('mini-app-login').onclick = () => initialize();
 
+function savedCalendarDay(){ try{return sessionStorage.getItem('mypet-calendar-day');}catch{return '';}}
+function saveCalendarDay(day){try{sessionStorage.setItem('mypet-calendar-day',day);}catch{}}
 async function initialize() {
   const finish = beginLoading();
   if (loading.showPopover) loading.setAttribute('popover', 'manual');
@@ -1012,6 +1082,8 @@ async function initialize() {
         launchError = 'Чтобы войти, закройте My Pet и откройте его кнопкой приложения у бота Telegram.';
       }
     }
+    const targetDay=new URLSearchParams(location.search).get('calendar');
+    if(targetDay && !session.name) saveCalendarDay(targetDay);
     const loginError = new URLSearchParams(location.search).get('login');
     const failed = Boolean(loginError);
     const failureMessage = 'Не удалось войти через ' + (loginError === 'telegram' ? 'Telegram' : 'Google') + '. Попробуйте ещё раз.';
@@ -1022,7 +1094,14 @@ async function initialize() {
       pets = await request('/api/pets');
       render();
       show('workspace-tabs');
-      switchView('cabinet');
+      botAvailable=Boolean(session.reminders);
+      show('bot-profile',botAvailable);
+      if(botAvailable) await refreshBot().catch(e=>{$('bot-state').textContent=e.message;});
+      const calendarDay=new URLSearchParams(location.search).get('calendar') || savedCalendarDay();
+      if(calendarDay && /^\d{4}-\d{2}-\d{2}$/.test(calendarDay)){
+        selectedDay=calendarDay;month.setFullYear(Number(calendarDay.slice(0,4)),Number(calendarDay.slice(5,7))-1,1);
+        renderCalendar();switchView('calendar-view');saveCalendarDay('');
+      }else switchView('cabinet');
       $('status').textContent = failed ? failureMessage : '';
       show('status', failed);
     } else {
